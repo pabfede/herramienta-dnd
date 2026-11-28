@@ -34,18 +34,23 @@
 ### Phase 4 ✅ COMPLETE
 - [x] Lore & Worldbuilding Tools
 
-### Phase 5 (In Progress) — Export/Import MVP
-**Scope (minimal):** export campaigns as .db files, import .db files as new campaigns. Skips service worker, desktop app, public release (future/not Phase 5 priority).
+### Phase 5 ✅ COMPLETE
+- [x] Export/import campaigns MVP (da01508, 99bd765)
+- [x] Tests passed: export .db file, import, verify data integrity
+- [x] Merged to main
 
-**Why:** Campaigns are already portable .db files; export/import makes them shareable without backend dependency.
+### Phase 6 (In Progress) — Service Worker & Offline Support MVP
+**Scope (minimal):** basic service worker for offline-first capability. Cache app shell + API responses. Offline indicator.
+
+**Why:** Campaigns already work offline (local SQLite). Service worker enables offline mode for the web UI: view cached campaigns, work in read-only mode when backend is unreachable.
 
 **Tasks:**
-- [ ] Backend: `GET /api/campaigns/{id}/export` → download .db file
-- [ ] Backend: `POST /api/campaigns/import` + multipart → upload .db, validate, register as new campaign
-- [ ] Frontend: Export button on campaign detail view
-- [ ] Frontend: Import button on campaign list (file picker)
-- [ ] Test: export then import, verify data intact
-- [ ] Commit Phase 5 MVP
+- [ ] Service worker: cache app shell (index.html, CSS, JS bundles)
+- [ ] Service worker: intercept API calls, cache responses, serve from cache when offline
+- [ ] Frontend: offline indicator (banner showing "Offline mode - read-only")
+- [ ] Frontend: strategy: network-first for lists/reads, cache fallback
+- [ ] Test: disable backend, verify UI still loads and shows cached data
+- [ ] Commit Phase 6 MVP
 
 ---
 
