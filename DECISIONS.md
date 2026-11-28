@@ -39,18 +39,22 @@
 - [x] Tests passed: export .db file, import, verify data integrity
 - [x] Merged to main
 
-### Phase 6 (In Progress) — Service Worker & Offline Support MVP
-**Scope (minimal):** basic service worker for offline-first capability. Cache app shell + API responses. Offline indicator.
+### Phase 6 ✅ COMPLETE
+- [x] Service worker & offline support (802a08b)
+- [x] Offline indicator banner
+- [x] Merged to main
 
-**Why:** Campaigns already work offline (local SQLite). Service worker enables offline mode for the web UI: view cached campaigns, work in read-only mode when backend is unreachable.
+### Phase 7 (In Progress) — Public Docs & Landing Page
+**Scope (minimal):** GitHub Pages landing page linking to repo and self-hosting instructions. No CMS, no deployment pipeline (yet).
+
+**Why:** Public release needs a discoverable entry point. GitHub Pages hosts it free, keeps it simple, links to real repo for install/contribute.
 
 **Tasks:**
-- [ ] Service worker: cache app shell (index.html, CSS, JS bundles)
-- [ ] Service worker: intercept API calls, cache responses, serve from cache when offline
-- [ ] Frontend: offline indicator (banner showing "Offline mode - read-only")
-- [ ] Frontend: strategy: network-first for lists/reads, cache fallback
-- [ ] Test: disable backend, verify UI still loads and shows cached data
-- [ ] Commit Phase 6 MVP
+- [ ] Create `docs/index.html` landing page (what/why/how to use Herramienta)
+- [ ] Add GitHub Pages config to repo settings or use `docs/` folder as source
+- [ ] Deploy to GitHub Pages
+- [ ] Link from README to live page
+- [ ] Test live page resolves and renders
 
 ---
 

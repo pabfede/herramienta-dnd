@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Herramienta DnD — Campaign Management for DMs</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.6;
+      color: #333;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      max-width: 800px;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+    }
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 60px 40px;
+      text-align: center;
+    }
+    h1 {
+      font-size: 2.5em;
+      margin-bottom: 10px;
+    }
+    .tagline {
+      font-size: 1.2em;
+      opacity: 0.9;
+    }
+    main {
+      padding: 40px;
+    }
+    section {
+      margin-bottom: 40px;
+    }
+    h2 {
+      color: #667eea;
+      margin-bottom: 15px;
+      font-size: 1.5em;
+    }
+    p {
+      margin-bottom: 15px;
+      color: #555;
+    }
+    ul {
+      margin-left: 20px;
+      margin-bottom: 15px;
+    }
+    li {
+      margin-bottom: 8px;
+      color: #555;
+    }
+    .feature {
+      display: inline-block;
+      background: #f5f5f5;
+      padding: 15px 20px;
+      border-radius: 5px;
+      margin-right: 10px;
+      margin-bottom: 10px;
+      font-size: 0.95em;
+    }
+    .cta-buttons {
+      display: flex;
+      gap: 15px;
+      flex-wrap: wrap;
+      margin-top: 30px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 12px 30px;
+      border-radius: 5px;
+      text-decoration: none;
+      font-weight: 600;
+      transition: all 0.3s ease;
+      text-align: center;
+      border: none;
+      cursor: pointer;
+      font-size: 1em;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+    }
+    .btn-secondary {
+      background: white;
+      color: #667eea;
+      border: 2px solid #667eea;
+    }
+    .btn-secondary:hover {
+      background: #f5f5f5;
+    }
+    code {
+      background: #f5f5f5;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-family: "Courier New", monospace;
+    }
+    footer {
+      background: #f9f9f9;
+      padding: 20px;
+      text-align: center;
+      border-top: 1px solid #eee;
+      font-size: 0.9em;
+      color: #888;
+    }
+    @media (max-width: 600px) {
+      h1 {
+        font-size: 1.8em;
+      }
+      .tagline {
+        font-size: 1em;
+      }
+      main {
+        padding: 25px;
+      }
+      header {
+        padding: 40px 20px;
+      }
+      .cta-buttons {
+        flex-direction: column;
+      }
+      .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>⚔️ Herramienta DnD</h1>
+      <p class="tagline">Open-source D&D campaign management for DMs</p>
+    </header>
+    <main>
+      <section>
+        <h2>What is Herramienta DnD?</h2>
+        <p>
+          A rules-agnostic, open-source D&D campaign management tool built for Dungeon Masters. Manage NPCs, locations, factions, encounters, and your entire campaign from one place. Campaigns are portable, shareable SQLite files that work offline.
+        </p>
+      </section>
+
+      <section>
+        <h2>Features</h2>
+        <div>
+          <span class="feature">📋 Campaign Management</span>
+          <span class="feature">👥 NPC & Lore Tools</span>
+          <span class="feature">⚔️ Encounter Generator</span>
+          <span class="feature">📍 Location Tracking</span>
+          <span class="feature">🏘️ Faction Relations</span>
+          <span class="feature">💾 Export/Import</span>
+          <span class="feature">🔌 Offline Support</span>
+          <span class="feature">📱 Mobile Friendly</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Get Started</h2>
+        <p>Herramienta DnD is self-hosted. Here's how:</p>
+        <ol style="margin-left: 20px;">
+          <li>Clone the repository</li>
+          <li>Install dependencies (backend: Python + FastAPI, frontend: Node + React)</li>
+          <li>Run backend: <code>python -m uvicorn app.main:app</code></li>
+          <li>Run frontend: <code>npm run dev</code></li>
+          <li>Open <code>http://localhost:5173</code></li>
+        </ol>
+        <p style="margin-top: 15px;">See the README for detailed setup instructions.</p>
+      </section>
+
+      <section>
+        <h2>Roadmap</h2>
+        <ul>
+          <li>✅ Phase 1-6: Core features, offline support, export/import</li>
+          <li>🔄 Phase 7: Public docs & landing page (you are here)</li>
+          <li>⏳ Future: Electron/Tauri desktop app, public release</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>License & Contributing</h2>
+        <p>
+          Herramienta DnD is open source (MIT license). Contributions welcome!
+          See GitHub for issues, feature requests, and pull requests.
+        </p>
+      </section>
+
+      <div class="cta-buttons">
+        <a href="https://github.com/pabfede/herramienta-dnd" class="btn btn-primary">
+          View on GitHub
+        </a>
+        <a href="https://github.com/pabfede/herramienta-dnd#getting-started" class="btn btn-secondary">
+          Installation Guide
+        </a>
+      </div>
+    </main>
+    <footer>
+      <p>Herramienta DnD — Made for DMs, by developers who play D&D</p>
+      <p style="margin-top: 10px; opacity: 0.7;">© 2026 • Open Source • MIT License</p>
+    </footer>
+  </div>
+</body>
+</html>
