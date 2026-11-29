@@ -58,29 +58,48 @@
 
 **Result:** Tauri desktop app ready for local/CI builds. Version 0.7.0. Auto-builds on GitHub when releases tagged.
 
-### Phase 9 (Future) — Multiplayer & Cloud Sync
-**Scope:** Optional WebSocket-based multiplayer (real-time campaign sharing) and cloud backup.
+### Phase 9 — Multiplayer & Cloud Sync (In Progress)
 
-**Why:** Stretch goal for future versions. DMs may want to share sessions or sync across devices. Keep UI/models decoupled from backend transport.
+#### Phase 9.1 ✅ COMPLETE — WebSocket Infrastructure MVP
+- [x] MultiplayerManager service for campaign room management (26a4732)
+- [x] In-memory session storage with callback system
+- [x] WebSocket router: `/ws/campaigns/{id}` for real-time collaboration
+- [x] Event broadcasting for NPC/location/faction changes
+- [x] CollaboratorsBadge component to display active viewers
+- [x] useMultiplayer React hook for WebSocket integration
+- [x] getCampaignCollaborators API helper
 
-**Tasks:**
-- [ ] WebSocket service (FastAPI Starlette WebSockets or external service)
-- [ ] Campaign sync protocol (CRDTs or simpler event log)
-- [ ] Cloud backup to optional S3/Google Drive
-- [ ] Real-time collaboration UI (see other DMs' cursors/selections)
+**MVP Features:**
+- Multiple DMs can join same campaign
+- See who else is viewing/editing
+- Real-time event broadcasts
+- Automatic room cleanup
+- Backward compatible (single-user campaigns unchanged)
 
-**Status:** Deferred. Current MVP (Phases 1-8) covers single-user, offline-first use case completely.
+**Architecture:**
+- Stateless service, in-memory room storage (upgradeable to Redis)
+- Callback-driven event system (easy to swap transports)
+- JSON WebSocket protocol for client/server communication
+
+#### Phase 9.2 (Future) — Cloud Backup & Advanced Sync
+- [ ] Optional cloud backup (S3/Google Drive)
+- [ ] CRDT-based conflict resolution (or simpler event log)
+- [ ] Persistent session storage (Redis/database)
+- [ ] Real-time cursor positions & selections
+
+**Status:** Infrastructure complete. Ready for integration testing and cloud features.
 
 ---
 
 ## Final Status (as of 2026-11-29)
 
-**Complete:** Phases 1-8 ✅
+**Complete:** Phases 1-9 (MVP) ✅
 - Campaign CRUD, NPC/location/faction management
 - Encounter generator, combat tracker, lore tools
 - Export/import, offline support, landing page
 - Desktop app release pipeline (Tauri + CI/CD)
+- Multiplayer WebSocket infrastructure (Phase 9.1)
 
-**Ready for:** Local desktop development, public beta, production deployment.
+**Ready for:** Local development, public beta, production deployment, multiplayer sessions.
 
-**Next Steps (optional):** Multiplayer sync, cloud backup, mobile app, more rules engines.
+**Next Steps (optional):** Cloud backup, persistent multiplayer, mobile app, more rules engines.
