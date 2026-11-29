@@ -1,29 +1,63 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital@0;1&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* Light mode - Clean fantasy aesthetic */
+    --background: 280 15% 97%;
+    --foreground: 260 15% 15%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 260 15% 20%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --popover-foreground: 260 15% 20%;
+
+    /* D&D-inspired primary (deep purple) */
+    --primary: 270 70% 35%;
+    --primary-foreground: 280 20% 95%;
+
+    /* Gold secondary accent */
+    --secondary: 45 90% 55%;
+    --secondary-foreground: 260 15% 15%;
+
+    --muted: 280 15% 90%;
+    --muted-foreground: 260 10% 50%;
+    --accent: 45 90% 55%;
+    --accent-foreground: 260 15% 15%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-    --radius: 0.5rem;
+    --border: 280 20% 90%;
+    --input: 280 10% 95%;
+    --ring: 270 70% 40%;
+    --radius: 0.75rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      /* Dark mode - Dungeon ambiance */
+      --background: 260 20% 12%;
+      --foreground: 280 15% 92%;
+      --card: 260 15% 18%;
+      --card-foreground: 280 15% 90%;
+      --popover: 260 15% 20%;
+      --popover-foreground: 280 15% 90%;
+
+      --primary: 270 70% 55%;
+      --primary-foreground: 260 15% 15%;
+
+      --secondary: 45 90% 60%;
+      --secondary-foreground: 260 15% 15%;
+
+      --muted: 260 15% 35%;
+      --muted-foreground: 280 10% 65%;
+      --accent: 45 90% 60%;
+      --accent-foreground: 260 15% 15%;
+      --border: 260 15% 30%;
+      --input: 260 15% 25%;
+      --ring: 270 70% 55%;
+    }
   }
 }
 
@@ -31,7 +65,49 @@
   * {
     @apply border-border;
   }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     @apply bg-background text-foreground;
+    font-family: 'Crimson Text', serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Cinzel', serif;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+
+  h1 {
+    @apply text-4xl font-bold tracking-tight;
+  }
+
+  h2 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+
+  h3 {
+    @apply text-xl font-semibold tracking-wide;
+  }
+}
+
+@layer components {
+  .card-mystical {
+    @apply rounded-lg border-2 border-primary/20 bg-card shadow-lg backdrop-blur;
+  }
+
+  .btn-gold {
+    @apply bg-secondary hover:bg-secondary/90 text-secondary-foreground font-semibold;
+  }
+
+  .text-gold {
+    @apply text-secondary font-semibold;
+  }
+
+  .divider-mystical {
+    @apply border-t-2 border-dashed border-primary/30;
   }
 }
