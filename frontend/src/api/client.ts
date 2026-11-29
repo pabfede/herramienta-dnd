@@ -118,3 +118,16 @@ export async function importCampaign(file: File): Promise<CampaignRead> {
 
   return (await res.json()) as CampaignRead;
 }
+
+// Multiplayer collaboration APIs
+export async function getCampaignCollaborators(campaignId: string) {
+  const res = await fetch(`${BASE_URL}/api/multiplayer/campaigns/${campaignId}/collaborators`);
+  if (!res.ok) {
+    throw new ApiError(res.status, await extractErrorMessage(res));
+  }
+  return (await res.json()) as { campaign_id: string; collaborators: Array<{
+    client_id: string;
+    dm_name: string;
+    connected_at: string;
+  }> };
+}
