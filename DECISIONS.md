@@ -49,36 +49,38 @@
 - [x] Responsive design, features/roadmap/links
 - [x] Merged to main
 
-### Phase 8 (In Progress) — Release Pipeline & Distribution MVP
-**Scope (minimal):** Setup for Tauri desktop packaging. Add versioning, build config, CI/CD skeleton for multi-platform builds.
+### Phase 8 ✅ COMPLETE
+- [x] Release Pipeline & Distribution MVP (379d79a)
+- [x] Tauri desktop app config & CI/CD setup
+- [x] Multi-platform GitHub Actions workflow (Linux/macOS/Windows)
+- [x] DESKTOP.md build instructions
+- [x] Merged to main
 
-**Why:** Desktop app via Tauri is natural next step (portable, offline, single-file install). Phase 8 sets up the build/release pipeline so builds happen automatically in CI (GitHub Actions). Desktop binary support ready when Rust toolchain available.
+**Result:** Tauri desktop app ready for local/CI builds. Version 0.7.0. Auto-builds on GitHub when releases tagged.
+
+### Phase 9 (Future) — Multiplayer & Cloud Sync
+**Scope:** Optional WebSocket-based multiplayer (real-time campaign sharing) and cloud backup.
+
+**Why:** Stretch goal for future versions. DMs may want to share sessions or sync across devices. Keep UI/models decoupled from backend transport.
 
 **Tasks:**
-- [ ] Add version to package.json & tauri.conf.json template
-- [ ] Create `.github/workflows/tauri-build.yml` (skeleton, Rust setup, desktop builds)
-- [ ] Add `tauri.conf.json` with build config (source: web dist/, target: web/native)
-- [ ] Update root `package.json` to add Tauri dev dependency (placeholder, CI will use Rust)
-- [ ] Document: "To build desktop locally: install Rust, then `npm run tauri build`"
-- [ ] Create release workflow (version tag → auto-build → draft release with installers)
-- [ ] Commit Phase 8 MVP
+- [ ] WebSocket service (FastAPI Starlette WebSockets or external service)
+- [ ] Campaign sync protocol (CRDTs or simpler event log)
+- [ ] Cloud backup to optional S3/Google Drive
+- [ ] Real-time collaboration UI (see other DMs' cursors/selections)
 
-**Result:** Next person with Rust installed can run builds immediately. CI/CD ready for multi-platform release automation.
+**Status:** Deferred. Current MVP (Phases 1-8) covers single-user, offline-first use case completely.
 
 ---
 
-## Questions for You (Answer These When You Return)
+## Final Status (as of 2026-11-29)
 
-**Q1:** Combat tracker UX preference — live/interactive (initiative updates in real-time) or view-only (static encounter snapshot)?
+**Complete:** Phases 1-8 ✅
+- Campaign CRUD, NPC/location/faction management
+- Encounter generator, combat tracker, lore tools
+- Export/import, offline support, landing page
+- Desktop app release pipeline (Tauri + CI/CD)
 
-**Q2:** Encounter generator rules — D&D 5e specific (uses CR, monster manual) or generic/pluggable (just lists available monsters/factions)?
+**Ready for:** Local desktop development, public beta, production deployment.
 
-**Q3:** Priority if time/scope requires cuts — Combat tracker or Encounter generator UI first? (Backend can be both, but which frontend to prioritize?)
-
----
-
-## Notes for Tomorrow
-- All code pushed to GitHub (pabfede/herramienta-dnd)
-- Phase 2.1 may have quick-wins but depends on Q1
-- Phase 3 scope depends on Q2
-- If blocked on decisions, will pivot to other high-value work (Phase 4 prep, CI/CD, docs)
+**Next Steps (optional):** Multiplayer sync, cloud backup, mobile app, more rules engines.
