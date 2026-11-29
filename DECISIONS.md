@@ -44,17 +44,26 @@
 - [x] Offline indicator banner
 - [x] Merged to main
 
-### Phase 7 (In Progress) — Public Docs & Landing Page
-**Scope (minimal):** GitHub Pages landing page linking to repo and self-hosting instructions. No CMS, no deployment pipeline (yet).
+### Phase 7 ✅ COMPLETE
+- [x] Public landing page (8f2857e)
+- [x] Responsive design, features/roadmap/links
+- [x] Merged to main
 
-**Why:** Public release needs a discoverable entry point. GitHub Pages hosts it free, keeps it simple, links to real repo for install/contribute.
+### Phase 8 (In Progress) — Release Pipeline & Distribution MVP
+**Scope (minimal):** Setup for Tauri desktop packaging. Add versioning, build config, CI/CD skeleton for multi-platform builds.
+
+**Why:** Desktop app via Tauri is natural next step (portable, offline, single-file install). Phase 8 sets up the build/release pipeline so builds happen automatically in CI (GitHub Actions). Desktop binary support ready when Rust toolchain available.
 
 **Tasks:**
-- [ ] Create `docs/index.html` landing page (what/why/how to use Herramienta)
-- [ ] Add GitHub Pages config to repo settings or use `docs/` folder as source
-- [ ] Deploy to GitHub Pages
-- [ ] Link from README to live page
-- [ ] Test live page resolves and renders
+- [ ] Add version to package.json & tauri.conf.json template
+- [ ] Create `.github/workflows/tauri-build.yml` (skeleton, Rust setup, desktop builds)
+- [ ] Add `tauri.conf.json` with build config (source: web dist/, target: web/native)
+- [ ] Update root `package.json` to add Tauri dev dependency (placeholder, CI will use Rust)
+- [ ] Document: "To build desktop locally: install Rust, then `npm run tauri build`"
+- [ ] Create release workflow (version tag → auto-build → draft release with installers)
+- [ ] Commit Phase 8 MVP
+
+**Result:** Next person with Rust installed can run builds immediately. CI/CD ready for multi-platform release automation.
 
 ---
 
