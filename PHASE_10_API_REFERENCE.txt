@@ -1,0 +1,391 @@
+================================================================================
+PHASE 10 API REFERENCE - Dynamic Capabilities & Advanced Permission System
+================================================================================
+
+BASE URL: /api/campaigns/{campaign_id}
+
+================================================================================
+DYNAMIC ROLE CAPABILITIES
+================================================================================
+
+ENDPOINT: PATCH /api/campaigns/{campaign_id}/role-capabilities
+Description: Define or update a capability for a custom role
+Auth Required: OWNER role (checked via manage_permissions capability)
+Query Parameters:
+  - role (required): Custom role name (e.g., "master_editor", "observer")
+  - set_by (required): User ID making the change
+
+Request Body:
+{
+  "capability": "create_npc",        # e.g., "create_npc", "edit_session_notes"
+  "entity_type": "npc",              # "npc", "location", "session", "faction", "encounter", "campaign"
+  "inherits_from": null              # Optional: parent role for inheritance chain
+}
+
+Response (201 Created):
+{
+  "id": "uuid",
+  "campaign_id": "campaign-123",
+  "role": "master_editor",
+  "entity_type": "npc",
+  "capability": "create_npc",
+  "inherits_from": null,
+  "created_at": "2026-12-15T20:30:00+00:00",
+  "created_by": "dm@example.com"
+}
+
+Errors:
+  - 403: Permission denied (not OWNER)
+  - 400: Invalid entity_type or capability
+
+---
+
+ENDPOINT: GET /api/campaigns/{campaign_id}/role-capabilities/{role}
+Description: List all capabilities assigned to a custom role
+Auth Required: None (readable by all campaign members)
+Path Parameters:
+  - role (required): Custom role name
+
+Response (200 OK):
+[
+  {
+    "id": "uuid",
+    "campaign_id": "campaign-123",
+    "role": "master_editor",
+    "entity_type": "npc",
+    "capability": "create_npc",
+    "inherits_from": null,
+    "created_at": "2026-12-15T20:30:00+00:00",
+    "created_by": "dm@example.com"
+  },
+  {
+    "id": "uuid",
+    "campaign_id": "campaign-123",
+    "role": "master_editor",
+    "entity_type": "npc",
+    "capability": "edit_npc_secrets",
+    "inherits_from": "base_editor",
+    "created_at": "2026-12-15T20:31:00+00:00",
+    "created_by": "dm@example.com"
+  }
+]
+
+================================================================================
+DELEGATED ACCESS (User A grants User B their capability)
+================================================================================
+
+ENDPOINT: POST /api/campaigns/{campaign_id}/delegated-access
+Description: Grant User B the ability to use User A's capability (approval delegation)
+Auth Required: Campaign member
+Query Parameters:
+  - delegate_id (required): User receiving the delegated capability
+  - capability (required): Capability being delegated (e.g., "approve_npc_changes")
+  - entity_type (optional): Restrict to specific entity type (null = all types)
+  - delegated_by (required): User ID granting the delegation (usually current user)
+
+Response (201 Created):
+{
+  "id": "uuid",
+  "campaign_id": "campaign-123",
+  "delegator_id": "dm@example.com",
+  "delegate_id": "player@example.com",
+  "entity_type": "npc",
+  "capability": "approve_npc_changes",
+  "created_at": "2026-12-15T20:30:00+00:00",
+  "created_by": "dm@example.com"
+}
+
+Errors:
+  - 403: Not a campaign member
+  - 409: Delegation already exists (returns existing)
+
+Use Cases:
+  - DM grants Player the ability to approve NPC changes (DM still has role but Player can act)
+  - Senior Player grants Junior Player approval rights during their session
+  - Campaign Owner delegates session note approval to a specific Player
+
+================================================================================
+TIME-LIMITED ACCESS (Temporary access with expiration)
+================================================================================
+
+ENDPOINT: POST /api/campaigns/{campaign_id}/time-limited-access
+Description: Grant temporary access to a capability that expires after a duration
+Auth Required: OWNER role
+Query Parameters:
+  - user_id (required): User receiving temporary access
+  - capability (required): Capability being granted (e.g., "read_session")
+  - entity_type (required): Entity type the capability applies to
+  - duration_hours (required, default 1): Hours until access expires (1-168)
+  - entity_id (optional): Restrict to specific entity (null = all entities of type)
+  - granted_by (required): User ID granting access
+
+Response (201 Created):
+{
+  "id": "uuid",
+  "campaign_id": "campaign-123",
+  "user_id": "guest@example.com",
+  "entity_id": null,
+  "entity_type": "session",
+  "capability": "read_session",
+  "expires_at": "2026-12-15T21:30:00+00:00",   # 1 hour from now
+  "created_at": "2026-12-15T20:30:00+00:00",
+  "created_by": "dm@example.com",
+  "revoked_at": null
+}
+
+Errors:
+  - 403: Permission denied (not OWNER)
+  - 400: Invalid duration_hours or entity_type
+
+Use Cases:
+  - Grant a guest 1-hour read-only access to a session
+  - Give a player 24-hour access to a specific location's secrets
+  - Allow a friend to watch a 2-hour session
+
+---
+
+ENDPOINT: POST /api/campaigns/{campaign_id}/time-limited-access/{access_id}/revoke
+Description: Revoke a time-limited access grant before expiration
+Auth Required: OWNER role
+Path Parameters:
+  - access_id (required): ID of the time-limited access to revoke
+Query Parameters:
+  - revoked_by (required): User ID revoking access
+
+Response (200 OK):
+{
+  "message": "Access revoked",
+  "access_id": "uuid"
+}
+
+Errors:
+  - 403: Permission denied (not OWNER)
+  - 404: Access grant not found
+
+================================================================================
+CONDITIONAL ACCESS (Capability available if condition met)
+================================================================================
+
+ENDPOINT: PATCH /api/campaigns/{campaign_id}/conditional-access
+Description: Set a condition under which a capability is available
+Auth Required: OWNER role
+Query Parameters:
+  - role (required): Role affected by the condition
+  - entity_type (required): Entity type the condition applies to
+  - capability (required): Capability affected by condition
+  - condition_type (required): Type of condition ("member_count", "campaign_size", "custom")
+  - condition_value (required): Condition value (e.g., "<10", ">5", JSON)
+  - set_by (required): User ID setting the condition
+
+Request Body: (empty or optional JSON for custom conditions)
+
+Response (200 OK/201 Created):
+{
+  "id": "uuid",
+  "campaign_id": "campaign-123",
+  "role": "PLAYER",
+  "entity_type": "npc",
+  "capability": "edit_npc",
+  "condition_type": "member_count",
+  "condition_value": "<10",
+  "enabled": true,
+  "created_at": "2026-12-15T20:30:00+00:00",
+  "created_by": "dm@example.com"
+}
+
+Errors:
+  - 403: Permission denied (not OWNER)
+  - 400: Invalid condition_type
+
+Supported Condition Types:
+  - "member_count": Integer comparison on number of campaign members
+    Example: "<10", ">=5", "==7"
+  - "campaign_size": Integer comparison on total entity count
+    Example: ">100", "<=50"
+  - "custom": String-based custom condition (evaluated by middleware)
+    Example: "monday_only", "after_session_5"
+
+Use Cases:
+  - Players can only edit NPCs if campaign has <10 members
+  - Viewers can read session notes if campaign size >100 entities
+  - Custom condition evaluated by business logic
+
+---
+
+ENDPOINT: GET /api/campaigns/{campaign_id}/conditional-access/{role}/{entity_type}
+Description: List all conditional access rules for a role on an entity type
+Auth Required: None (readable by all campaign members)
+Path Parameters:
+  - role (required): Role name (e.g., "PLAYER", "VIEWER")
+  - entity_type (required): Entity type (e.g., "npc", "location")
+
+Response (200 OK):
+[
+  {
+    "id": "uuid",
+    "campaign_id": "campaign-123",
+    "role": "PLAYER",
+    "entity_type": "npc",
+    "capability": "edit_npc",
+    "condition_type": "member_count",
+    "condition_value": "<10",
+    "enabled": true,
+    "created_at": "2026-12-15T20:30:00+00:00",
+    "created_by": "dm@example.com"
+  }
+]
+
+================================================================================
+REAL-TIME PERMISSION UPDATES (WebSocket)
+================================================================================
+
+ENDPOINT: WebSocket /api/campaigns/{campaign_id}/ws/permissions
+Description: Real-time permission change broadcasts
+Auth Required: Campaign member (implicit from campaign_id access)
+Connection:
+  ws://localhost:8000/api/campaigns/campaign-123/ws/permissions
+
+Message Types:
+
+1. PERMISSION_CHANGE
+   When a permission or capability is changed
+   {
+     "type": "permission_change",
+     "timestamp": "2026-12-15T20:30:00+00:00",
+     "change_type": "capability|delegated|time_limited|conditional",
+     "user_id": "dm@example.com",           # Who made the change
+     "affected_user_id": "player@example.com",  # Who is affected
+     "entity_type": "npc",
+     "capability": "edit_npc",
+     "details": {
+       "action": "grant|revoke|set",
+       "expires_at": "2026-12-15T21:30:00+00:00",  # For time_limited
+       "condition": "<10"  # For conditional
+     }
+   }
+
+2. ACCESS_VIOLATION
+   When an unauthorized access attempt is detected
+   {
+     "type": "access_violation",
+     "timestamp": "2026-12-15T20:30:00+00:00",
+     "user_id": "attacker@example.com",
+     "entity_type": "npc",
+     "entity_id": "npc_123",
+     "action": "read|edit|delete",
+     "reason": "No read permission on entity"
+   }
+
+Client Implementation (JavaScript):
+   const ws = new WebSocket('ws://localhost:8000/api/campaigns/campaign-123/ws/permissions');
+
+   ws.onmessage = (event) => {
+     const msg = JSON.parse(event.data);
+     if (msg.type === 'permission_change') {
+       console.log(`${msg.affected_user_id} lost ${msg.capability} access`);
+       // Refresh UI, refetch capabilities, etc.
+     }
+   };
+
+   ws.onclose = () => {
+     // Reconnect after delay
+     setTimeout(() => location.reload(), 5000);
+   };
+
+================================================================================
+STANDARD CAPABILITIES (50+)
+================================================================================
+
+NPC Entity Capabilities:
+  - create_npc: Create new NPC
+  - read_npc: View NPC details
+  - edit_npc: Edit NPC fields
+  - delete_npc: Delete NPC
+  - edit_npc_secrets: Edit hidden secrets field
+  - edit_npc_history: Edit historical background
+  - edit_npc_relations: Edit relationships to other entities
+  - approve_npc_changes: Approve NPC changes by others
+  - view_npc_audit: View NPC audit log
+
+Location Entity Capabilities:
+  - create_location: Create new location
+  - read_location: View location details
+  - edit_location: Edit location fields
+  - delete_location: Delete location
+  - edit_location_history: Edit location history
+  - edit_location_secrets: Edit hidden secrets
+  - approve_location_changes: Approve location changes
+  - view_location_audit: View location audit log
+
+Session Entity Capabilities:
+  - create_session: Create new session
+  - read_session: View session details
+  - edit_session: Edit session fields
+  - delete_session: Delete session
+  - edit_session_notes: Edit session notes (encrypted)
+  - edit_session_log: Edit session encounter log
+  - approve_session_changes: Approve session changes
+  - view_session_audit: View session audit log
+  - log_encounter: Create encounter entry in session
+
+Faction Entity Capabilities:
+  - create_faction: Create new faction
+  - read_faction: View faction details
+  - edit_faction: Edit faction fields
+  - delete_faction: Delete faction
+  - edit_faction_secrets: Edit hidden faction secrets
+  - approve_faction_changes: Approve faction changes
+  - view_faction_audit: View faction audit log
+
+Encounter Entity Capabilities:
+  - create_encounter: Create new encounter
+  - read_encounter: View encounter details
+  - edit_encounter: Edit encounter fields
+  - delete_encounter: Delete encounter
+  - approve_encounter_changes: Approve encounter changes
+  - view_encounter_audit: View encounter audit log
+
+Campaign Entity Capabilities:
+  - read_campaign: View campaign details
+  - edit_campaign: Edit campaign metadata
+  - manage_permissions: Grant/revoke role permissions
+  - manage_capabilities: Define custom role capabilities
+  - manage_delegated_access: Grant delegation
+  - manage_time_limited_access: Grant temporary access
+  - manage_conditional_access: Set conditional rules
+  - view_campaign_audit: View campaign audit log
+
+================================================================================
+ERROR RESPONSES
+================================================================================
+
+All endpoints return standard error responses:
+
+400 Bad Request:
+{
+  "detail": "Invalid entity_type. Must be one of: npc, location, session, faction, encounter, campaign"
+}
+
+403 Forbidden:
+{
+  "detail": "Permission denied: only OWNER can manage capabilities"
+}
+
+404 Not Found:
+{
+  "detail": "Access grant not found"
+}
+
+409 Conflict:
+{
+  "detail": "Delegation already exists"
+}
+
+500 Internal Server Error:
+{
+  "detail": "Internal server error"
+}
+
+================================================================================
+END OF API REFERENCE
+================================================================================

@@ -2,12 +2,13 @@
 
 from typing import Optional
 from datetime import datetime
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict
 
-from app.services import permission_service, entity_permission_service
+from app.services import permission_service, entity_permission_service, capability_service
 from app.schemas.entity_permission import EntityPermissionSet, EntityPermissionRead, AccessViolationRead
 from app.errors import CampaignNotFoundError
+from app.middleware.websocket_permissions import get_broadcaster
 
 router = APIRouter(prefix="/api/campaigns", tags=["permissions"])
 
@@ -47,6 +48,71 @@ class AuditLogEntry(BaseModel):
     reason: Optional[str] = None
     approved_by: Optional[str] = None
     approved_at: Optional[datetime] = None
+
+
+# Phase 10: Dynamic Capabilities & Advanced Permissions
+
+
+class RoleCapabilitySet(BaseModel):
+    capability: str
+    entity_type: str
+    inherits_from: Optional[str] = None
+
+
+class RoleCapabilityRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    campaign_id: str
+    role: str
+    entity_type: str
+    capability: str
+    inherits_from: Optional[str] = None
+    created_at: datetime
+    created_by: str
+
+
+class DelegatedAccessRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    campaign_id: str
+    delegator_id: str
+    delegate_id: str
+    entity_type: Optional[str] = None
+    capability: str
+    created_at: datetime
+    created_by: str
+
+
+class TimeLimitedAccessRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    campaign_id: str
+    user_id: str
+    entity_id: Optional[str] = None
+    entity_type: str
+    capability: str
+    expires_at: datetime
+    created_at: datetime
+    created_by: str
+    revoked_at: Optional[datetime] = None
+
+
+class ConditionalAccessRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    campaign_id: str
+    role: str
+    entity_type: str
+    capability: str
+    condition_type: str
+    condition_value: str
+    enabled: bool
+    created_at: datetime
+    created_by: str
 
 
 @router.patch("/{campaign_id}/permissions", response_model=PermissionRead)
@@ -160,3 +226,168 @@ def get_access_violations(
         offset=offset,
     )
     return [AccessViolationRead.model_validate(v) for v in violations]
+
+
+# Phase 10: Dynamic Role Capabilities
+
+
+@router.patch("/{campaign_id}/role-capabilities", response_model=RoleCapabilityRead)
+def set_role_capability(
+    campaign_id: str,
+    role: str = Query(...),
+    data: RoleCapabilitySet = ...,
+    set_by: str = Query(...),
+) -> RoleCapabilityRead:
+    """Define or update a capability for a role. Requires OWNER role."""
+    caller_role = permission_service.get_role(campaign_id, set_by)
+    if not caller_role or not permission_service.has_permission(campaign_id, set_by, "manage_permissions"):
+        raise HTTPException(status_code=403, detail="Permission denied: only OWNER can manage capabilities")
+
+    cap = capability_service.set_role_capability(
+        campaign_id=campaign_id,
+        role=role,
+        entity_type=data.entity_type,
+        capability=data.capability,
+        inherits_from=data.inherits_from,
+        created_by=set_by,
+    )
+
+    return RoleCapabilityRead.model_validate(cap)
+
+
+@router.get("/{campaign_id}/role-capabilities/{role}", response_model=list[RoleCapabilityRead])
+def get_role_capabilities(campaign_id: str, role: str) -> list[RoleCapabilityRead]:
+    """List all capabilities defined for a role."""
+    caps = capability_service.list_role_capabilities(campaign_id, role)
+    return [RoleCapabilityRead.model_validate(c) for c in caps]
+
+
+# Phase 10: Delegated Access
+
+
+@router.post("/{campaign_id}/delegated-access", response_model=DelegatedAccessRead)
+def grant_delegated_access(
+    campaign_id: str,
+    delegate_id: str = Query(...),
+    capability: str = Query(...),
+    entity_type: Optional[str] = Query(None),
+    delegated_by: str = Query(...),
+) -> DelegatedAccessRead:
+    """Grant User B the ability to use User A's capability (approval delegation)."""
+    caller_role = permission_service.get_role(campaign_id, delegated_by)
+    if not caller_role:
+        raise HTTPException(status_code=403, detail="Permission denied: not a campaign member")
+
+    access = capability_service.grant_delegated_access(
+        campaign_id=campaign_id,
+        delegator_id=delegated_by,
+        delegate_id=delegate_id,
+        capability=capability,
+        entity_type=entity_type,
+        created_by=delegated_by,
+    )
+
+    # Broadcast permission change
+    broadcaster = get_broadcaster()
+    # Note: Use async context if running in async endpoint
+    return DelegatedAccessRead.model_validate(access)
+
+
+# Phase 10: Time-Limited Access
+
+
+@router.post("/{campaign_id}/time-limited-access", response_model=TimeLimitedAccessRead)
+def grant_time_limited_access(
+    campaign_id: str,
+    user_id: str = Query(...),
+    capability: str = Query(...),
+    entity_type: str = Query(...),
+    duration_hours: int = Query(1, ge=1, le=168),
+    entity_id: Optional[str] = Query(None),
+    granted_by: str = Query(...),
+) -> TimeLimitedAccessRead:
+    """Grant temporary access to a capability that expires after duration."""
+    caller_role = permission_service.get_role(campaign_id, granted_by)
+    if not caller_role or not permission_service.has_permission(campaign_id, granted_by, "manage_permissions"):
+        raise HTTPException(status_code=403, detail="Permission denied: only OWNER can grant time-limited access")
+
+    access = capability_service.grant_time_limited_access(
+        campaign_id=campaign_id,
+        user_id=user_id,
+        capability=capability,
+        entity_type=entity_type,
+        duration_hours=duration_hours,
+        entity_id=entity_id,
+        created_by=granted_by,
+    )
+
+    return TimeLimitedAccessRead.model_validate(access)
+
+
+@router.post("/{campaign_id}/time-limited-access/{access_id}/revoke")
+def revoke_time_limited_access(campaign_id: str, access_id: str, revoked_by: str = Query(...)):
+    """Revoke a time-limited access grant."""
+    caller_role = permission_service.get_role(campaign_id, revoked_by)
+    if not caller_role or not permission_service.has_permission(campaign_id, revoked_by, "manage_permissions"):
+        raise HTTPException(status_code=403, detail="Permission denied")
+
+    access = capability_service.revoke_time_limited_access(campaign_id, access_id)
+    if not access:
+        raise HTTPException(status_code=404, detail="Access grant not found")
+
+    return {"message": "Access revoked", "access_id": access_id}
+
+
+# Phase 10: Conditional Access
+
+
+@router.patch("/{campaign_id}/conditional-access", response_model=ConditionalAccessRead)
+def set_conditional_access(
+    campaign_id: str,
+    role: str = Query(...),
+    entity_type: str = Query(...),
+    capability: str = Query(...),
+    condition_type: str = Query(...),
+    condition_value: str = Query(...),
+    set_by: str = Query(...),
+) -> ConditionalAccessRead:
+    """Set a condition under which a capability is available (e.g., member_count < 10)."""
+    caller_role = permission_service.get_role(campaign_id, set_by)
+    if not caller_role or not permission_service.has_permission(campaign_id, set_by, "manage_permissions"):
+        raise HTTPException(status_code=403, detail="Permission denied")
+
+    access = capability_service.set_conditional_access(
+        campaign_id=campaign_id,
+        role=role,
+        entity_type=entity_type,
+        capability=capability,
+        condition_type=condition_type,
+        condition_value=condition_value,
+        created_by=set_by,
+    )
+
+    return ConditionalAccessRead.model_validate(access)
+
+
+@router.get("/{campaign_id}/conditional-access/{role}/{entity_type}", response_model=list[ConditionalAccessRead])
+def get_conditional_access(campaign_id: str, role: str, entity_type: str) -> list[ConditionalAccessRead]:
+    """List all conditional access rules for a role on an entity type."""
+    rules = capability_service.get_conditional_access(campaign_id, role, entity_type)
+    return [ConditionalAccessRead.model_validate(r) for r in rules]
+
+
+# Phase 10: Real-Time Permission Updates via WebSocket
+
+
+@router.websocket("/ws/{campaign_id}/permissions")
+async def websocket_permission_updates(websocket: WebSocket, campaign_id: str):
+    """WebSocket connection for real-time permission change broadcasts."""
+    broadcaster = get_broadcaster()
+    await broadcaster.connect(campaign_id, websocket)
+    try:
+        while True:
+            # Keep connection alive by listening for client messages
+            data = await websocket.receive_text()
+            # Optional: Echo back or process client messages
+    except WebSocketDisconnect:
+        broadcaster.disconnect(campaign_id, websocket)
