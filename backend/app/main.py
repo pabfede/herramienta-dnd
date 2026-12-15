@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.errors import register_exception_handlers
+from app.middleware.entity_auth import EntityAccessMiddleware
 from app.routers import campaigns, encounters, factions, links, locations, npcs, sessions, multiplayer, permissions
 from app.services.background import broadcast_sync_changes, prune_sync_logs
 
@@ -16,6 +17,10 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Herramienta DnD", version="0.1.0")
 
     settings = get_settings()
+
+    # Entity-level access control: redacts sensitive fields per role
+    app.add_middleware(EntityAccessMiddleware)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

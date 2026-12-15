@@ -7,10 +7,12 @@ from app.db import Base
 from app.models import (  # noqa: F401 register tables
     campaign,
     encounter,
+    entity_permission,
     faction,
     link,
     location,
     npc,
+    permission,
     session,
     sync,
     system,
