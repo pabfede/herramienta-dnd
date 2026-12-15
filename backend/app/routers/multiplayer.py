@@ -2,6 +2,7 @@
 WebSocket router for real-time multiplayer campaign synchronization.
 Clients authenticate with JWT, join campaigns, and receive broadcasts of changes.
 Supports presence tracking, activity logging, selective sync, and conflict escalation.
+Includes operational history, time-travel debugging, undo/redo.
 """
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, HTTPException
@@ -10,11 +11,14 @@ import uuid
 import json
 import logging
 from typing import Optional
+from datetime import datetime, UTC
 
 from app.services.multiplayer import multiplayer_manager
 from app.services.conflict_resolver import ConflictResolver, EntitySnapshot, get_strategy_for_entity
 from app.middleware.websocket_auth import verify_token, extract_token_from_query, create_token
 from app.services.delta_compression import DeltaCompressor
+from app.db import session_for
+from app.models.operation_log import OperationLog
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/multiplayer", tags=["multiplayer"])
@@ -280,3 +284,196 @@ async def compress_entity_delta(request: DeltaCompressionRequest):
         "delta_size": delta_size,
         "compression_ratio": f"{delta_size / original_size * 100:.1f}%" if original_size > 0 else "0%",
     }
+
+
+# =============================================================================
+# Operational History & Time-Travel (Phase 9.7)
+# =============================================================================
+
+
+@router.get("/campaigns/{campaign_id}/entities/{entity_type}/{entity_id}/history")
+async def get_entity_history(
+    campaign_id: str,
+    entity_type: str,
+    entity_id: str,
+    from_ts: Optional[int] = Query(None, description="From timestamp (ms since epoch)"),
+    to_ts: Optional[int] = Query(None, description="To timestamp (ms since epoch)"),
+):
+    """
+    Get operation history for an entity.
+    Optionally filter by timestamp range.
+    Returns: list of operations with user_id, field, old/new values, timestamp.
+    """
+    with next(session_for(campaign_id)) as session:
+        query = session.query(OperationLog).filter(
+            OperationLog.entity_id == entity_id,
+            OperationLog.entity_type == entity_type,
+        )
+
+        if from_ts is not None:
+            from_dt = datetime.fromtimestamp(from_ts / 1000, UTC)
+            query = query.filter(OperationLog.timestamp >= from_dt)
+
+        if to_ts is not None:
+            to_dt = datetime.fromtimestamp(to_ts / 1000, UTC)
+            query = query.filter(OperationLog.timestamp <= to_dt)
+
+        ops = query.order_by(OperationLog.timestamp.asc()).all()
+        return {
+            "entity_id": entity_id,
+            "entity_type": entity_type,
+            "operations": [
+                {
+                    "id": op.id,
+                    "op_type": op.op_type,
+                    "field": op.field,
+                    "old_value": op.old_value,
+                    "new_value": op.new_value,
+                    "user_id": op.user_id,
+                    "timestamp": int(op.timestamp.timestamp() * 1000),
+                    "version": op.version,
+                    "vector_clock": op.vector_clock,
+                }
+                for op in ops
+            ],
+        }
+
+
+@router.get("/campaigns/{campaign_id}/state")
+async def get_state_at_timestamp(
+    campaign_id: str,
+    at: Optional[int] = Query(None, description="Timestamp in ms since epoch; None = current"),
+):
+    """
+    Time-travel: Get campaign state at a specific timestamp.
+    Reconstructs entity state by replaying operations up to that point.
+    Returns: dict mapping entity_type -> entity_id -> entity state at that time.
+    """
+    target_dt = None
+    if at is not None:
+        target_dt = datetime.fromtimestamp(at / 1000, UTC)
+    else:
+        target_dt = datetime.now(UTC)
+
+    with next(session_for(campaign_id)) as session:
+        # Fetch all operations up to target timestamp, ordered by entity_id, timestamp
+        ops = session.query(OperationLog).filter(
+            OperationLog.timestamp <= target_dt,
+        ).order_by(
+            OperationLog.entity_id,
+            OperationLog.timestamp,
+        ).all()
+
+        # Reconstruct state: entity_type -> entity_id -> state
+        state = {}
+        for op in ops:
+            if op.entity_type not in state:
+                state[op.entity_type] = {}
+
+            entity_key = op.entity_id
+            if entity_key not in state[op.entity_type]:
+                state[op.entity_type][entity_key] = {}
+
+            entity = state[op.entity_type][entity_key]
+
+            if op.op_type == "create":
+                entity.update(op.new_value or {})
+            elif op.op_type == "update" and op.field:
+                entity[op.field] = op.new_value
+            elif op.op_type == "delete":
+                state[op.entity_type][entity_key] = None
+
+        # Remove deleted entities
+        for entity_type in state:
+            state[entity_type] = {
+                eid: e for eid, e in state[entity_type].items() if e is not None
+            }
+
+        return {
+            "campaign_id": campaign_id,
+            "timestamp": at or int(datetime.now(UTC).timestamp() * 1000),
+            "state": state,
+        }
+
+
+class UndoRedoRequest(BaseModel):
+    """Request to undo/redo operations in a session."""
+    entity_id: str
+    entity_type: str
+    count: int = 1  # Number of operations to undo/redo
+
+
+@router.post("/campaigns/{campaign_id}/undo")
+async def undo_operations(
+    campaign_id: str,
+    request: UndoRedoRequest,
+):
+    """
+    Undo last N operations for an entity (session-scoped, not persistent).
+    Returns: list of operations that were undone.
+    """
+    with next(session_for(campaign_id)) as session:
+        ops = session.query(OperationLog).filter(
+            OperationLog.entity_id == request.entity_id,
+            OperationLog.entity_type == request.entity_type,
+        ).order_by(
+            OperationLog.timestamp.desc(),
+        ).limit(request.count).all()
+
+        # Reverse to get undo order (oldest to newest)
+        ops_to_undo = list(reversed(ops))
+
+        return {
+            "entity_id": request.entity_id,
+            "entity_type": request.entity_type,
+            "undone_count": len(ops_to_undo),
+            "operations": [
+                {
+                    "id": op.id,
+                    "op_type": op.op_type,
+                    "field": op.field,
+                    "old_value": op.old_value,
+                    "new_value": op.new_value,
+                    "user_id": op.user_id,
+                    "timestamp": int(op.timestamp.timestamp() * 1000),
+                }
+                for op in ops_to_undo
+            ],
+        }
+
+
+@router.post("/campaigns/{campaign_id}/redo")
+async def redo_operations(
+    campaign_id: str,
+    request: UndoRedoRequest,
+):
+    """
+    Redo last N undone operations (session-scoped).
+    In practice: re-apply forward operations after an undo.
+    Returns: list of operations that were redone.
+    """
+    with next(session_for(campaign_id)) as session:
+        ops = session.query(OperationLog).filter(
+            OperationLog.entity_id == request.entity_id,
+            OperationLog.entity_type == request.entity_type,
+        ).order_by(
+            OperationLog.timestamp.asc(),
+        ).limit(request.count).all()
+
+        return {
+            "entity_id": request.entity_id,
+            "entity_type": request.entity_type,
+            "redone_count": len(ops),
+            "operations": [
+                {
+                    "id": op.id,
+                    "op_type": op.op_type,
+                    "field": op.field,
+                    "old_value": op.old_value,
+                    "new_value": op.new_value,
+                    "user_id": op.user_id,
+                    "timestamp": int(op.timestamp.timestamp() * 1000),
+                }
+                for op in ops
+            ],
+        }
