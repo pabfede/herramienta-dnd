@@ -33,8 +33,8 @@ async def websocket_campaign(
     logger.info(f"Client {client_id} connected to campaign {campaign_id}")
 
     try:
-        # Join the campaign room
-        room = multiplayer_manager.join_campaign(client_id, campaign_id, dm_name)
+        # Join the campaign room, passing the websocket for broadcasts
+        room = multiplayer_manager.join_campaign(client_id, campaign_id, dm_name, websocket)
         active_connections[(campaign_id, client_id)] = websocket
 
         # Send welcome with current collaborators

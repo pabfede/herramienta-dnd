@@ -1,9 +1,15 @@
+import asyncio
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.errors import register_exception_handlers
 from app.routers import campaigns, encounters, factions, links, locations, npcs, sessions, multiplayer
+from app.services.background import broadcast_sync_changes, prune_sync_logs
+
+logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
@@ -28,6 +34,14 @@ def create_app() -> FastAPI:
     app.include_router(sessions.router)
     app.include_router(links.router)
     app.include_router(multiplayer.router)
+
+    @app.on_event("startup")
+    async def startup_background_tasks():
+        """Start background tasks for sync broadcasting and pruning."""
+        logger.info("Starting background tasks: sync broadcasting and pruning")
+        # Create background tasks but don't await them (they run indefinitely)
+        asyncio.create_task(broadcast_sync_changes())
+        asyncio.create_task(prune_sync_logs())
 
     return app
 

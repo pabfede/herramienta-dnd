@@ -6,6 +6,10 @@ Handles WebSocket connections, room management, and event broadcasting.
 from typing import Dict, Callable, Any
 from dataclasses import dataclass, field
 from datetime import datetime
+from fastapi import WebSocket
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -15,6 +19,7 @@ class CollaboratorInfo:
     dm_name: str
     connected_at: datetime
     last_activity: datetime = field(default_factory=datetime.now)
+    websocket: WebSocket | None = None
 
 
 @dataclass
@@ -24,9 +29,9 @@ class CampaignRoom:
     collaborators: Dict[str, CollaboratorInfo] = field(default_factory=dict)
     created_at: datetime = field(default_factory=datetime.now)
 
-    def add_collaborator(self, client_id: str, dm_name: str = "Anonymous") -> CollaboratorInfo:
+    def add_collaborator(self, client_id: str, dm_name: str = "Anonymous", websocket: WebSocket | None = None) -> CollaboratorInfo:
         """Add a client to this campaign room."""
-        collab = CollaboratorInfo(client_id, dm_name, datetime.now())
+        collab = CollaboratorInfo(client_id, dm_name, datetime.now(), websocket=websocket)
         self.collaborators[client_id] = collab
         return collab
 
@@ -71,13 +76,13 @@ class MultiplayerManager:
             self.rooms[campaign_id] = CampaignRoom(campaign_id)
         return self.rooms[campaign_id]
 
-    def join_campaign(self, client_id: str, campaign_id: str, dm_name: str = "Anonymous") -> CampaignRoom:
+    def join_campaign(self, client_id: str, campaign_id: str, dm_name: str = "Anonymous", websocket: WebSocket | None = None) -> CampaignRoom:
         """Join a campaign room."""
         if client_id in self.client_to_campaign:
             self._leave_campaign(client_id)
 
         room = self.get_or_create_room(campaign_id)
-        room.add_collaborator(client_id, dm_name)
+        room.add_collaborator(client_id, dm_name, websocket)
         self.client_to_campaign[client_id] = campaign_id
 
         for callback in self.callbacks.get("join", []):
@@ -120,6 +125,29 @@ class MultiplayerManager:
 
         for callback in self.callbacks.get("event", []):
             callback(campaign_id, event, room.collaborators.keys())
+
+    async def broadcast_sync_change(self, campaign_id: str, entity_id: str, entity_type: str, action: str, version: int | None = None) -> None:
+        """Broadcast a sync change (entity creation/update/delete) to all connected clients in a campaign."""
+        room = self.rooms.get(campaign_id)
+        if not room:
+            return
+
+        sync_message = {
+            "type": "sync_change",
+            "entity_id": entity_id,
+            "entity_type": entity_type,
+            "action": action,
+            "version": version,
+            "timestamp": datetime.now().isoformat(),
+        }
+
+        # Send to all connected WebSocket clients in this campaign
+        for collab in room.collaborators.values():
+            if collab.websocket:
+                try:
+                    await collab.websocket.send_json(sync_message)
+                except Exception as e:
+                    logger.error(f"Failed to broadcast to client {collab.client_id}: {e}")
 
     def on(self, event_name: str, callback: Callable) -> None:
         """Register callback for events."""

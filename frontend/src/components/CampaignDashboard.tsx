@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { request, exportCampaign } from "@/api/client";
 import type { CampaignRead } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EntityList } from "@/components/EntityList";
 import { EncounterPanel } from "@/components/EncounterPanel";
 import { SessionPanel } from "@/components/SessionPanel";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
+import type { SyncChange } from "@/hooks/useRealtimeSync";
 
 interface CampaignDashboardProps {
   campaignId: string;
@@ -16,6 +18,18 @@ interface CampaignDashboardProps {
 export function CampaignDashboard({ campaignId, onChangeCampaign }: CampaignDashboardProps) {
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+
+  const handleSyncChange = (change: SyncChange) => {
+    // Invalidate relevant queries when changes arrive
+    const { entity_type, action } = change;
+    queryClient.invalidateQueries({
+      queryKey: ["campaigns", campaignId, entity_type],
+    });
+  };
+
+  // Connect to real-time sync WebSocket
+  const { isConnected } = useRealtimeSync(campaignId, "DM", handleSyncChange);
 
   const campaign = useQuery({
     queryKey: ["campaigns", campaignId],
@@ -51,6 +65,19 @@ export function CampaignDashboard({ campaignId, onChangeCampaign }: CampaignDash
                 </h1>
                 <p className="text-muted-foreground italic">
                   {campaign.data?.description ?? "A new adventure awaits..."}
+                </p>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {isConnected ? (
+                    <span className="text-green-500 flex items-center gap-1">
+                      <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                      Real-time sync active
+                    </span>
+                  ) : (
+                    <span className="text-amber-500 flex items-center gap-1">
+                      <span className="w-2 h-2 bg-amber-500 rounded-full animate-pulse"></span>
+                      Reconnecting...
+                    </span>
+                  )}
                 </p>
               </div>
               <div className="flex gap-2 flex-wrap justify-end">
