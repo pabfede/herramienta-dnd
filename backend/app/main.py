@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.errors import register_exception_handlers
-from app.routers import campaigns, encounters, factions, links, locations, npcs, sessions, multiplayer
+from app.routers import campaigns, encounters, factions, links, locations, npcs, sessions, multiplayer, permissions
 from app.services.background import broadcast_sync_changes, prune_sync_logs
 
 logger = logging.getLogger(__name__)
@@ -34,6 +34,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions.router)
     app.include_router(links.router)
     app.include_router(multiplayer.router)
+    app.include_router(permissions.router)
 
     @app.on_event("startup")
     async def startup_background_tasks():
