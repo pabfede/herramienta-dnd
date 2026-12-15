@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import UploadFile
@@ -11,6 +12,8 @@ from app.models.campaign import Campaign
 from app.models.system import System
 from app.repositories.base import BaseRepository
 from app.schemas.campaign import CampaignCreate, CampaignUpdate
+from app.schemas.sync import IncrementalBackupResponse, SyncEntityChange, SyncResponse
+from app.services import sync_service
 
 _DEFAULT_SYSTEM_NAME = "D&D 5e"
 
@@ -142,3 +145,36 @@ async def import_campaign(file: UploadFile) -> Campaign:
         if path.exists():
             path.unlink()
         raise
+
+
+def get_changed_entities(campaign_id: str, since: datetime) -> SyncResponse:
+    """Return all entities that changed since timestamp."""
+    if campaign_id not in list_campaign_ids():
+        raise CampaignNotFoundError(campaign_id)
+    session = sessionmaker(bind=engine_for(campaign_id))()
+    try:
+        changed = sync_service.get_changed_entities(session, since)
+        # Map to response schema
+        result = SyncResponse(last_synced=datetime.now())
+        for entity_type, entities in changed.items():
+            if entity_type in ["npc", "location", "faction", "encounter", "session"]:
+                changes = [SyncEntityChange(**e) for e in entities]
+                setattr(result, entity_type, changes)
+        return result
+    finally:
+        session.close()
+
+
+def get_incremental_backup(campaign_id: str, since: datetime) -> IncrementalBackupResponse:
+    """Return incremental backup (only changed entities)."""
+    if campaign_id not in list_campaign_ids():
+        raise CampaignNotFoundError(campaign_id)
+    session = sessionmaker(bind=engine_for(campaign_id))()
+    try:
+        changed = sync_service.get_changed_entities(session, since)
+        return IncrementalBackupResponse(
+            entities=changed,
+            timestamp=datetime.now()
+        )
+    finally:
+        session.close()

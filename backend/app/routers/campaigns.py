@@ -1,8 +1,11 @@
-from fastapi import APIRouter, File, UploadFile
+from datetime import datetime
+
+from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from app.errors import CampaignNotFoundError
 from app.schemas.campaign import CampaignCreate, CampaignRead, CampaignUpdate
+from app.schemas.sync import IncrementalBackupResponse, SyncResponse
 from app.services import campaign_service
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
@@ -31,6 +34,18 @@ def export_campaign(campaign_id: str):
         filename=f"{campaign_id}.db",
         media_type="application/octet-stream",
     )
+
+
+@router.get("/{campaign_id}/sync", response_model=SyncResponse)
+def sync_campaign(campaign_id: str, since: datetime = Query(...)) -> SyncResponse:
+    """Return entities changed since timestamp (last-write-wins conflict resolution)."""
+    return campaign_service.get_changed_entities(campaign_id, since)
+
+
+@router.get("/{campaign_id}/backup/incremental", response_model=IncrementalBackupResponse)
+def incremental_backup(campaign_id: str, since: datetime = Query(...)) -> IncrementalBackupResponse:
+    """Export only entities changed since timestamp."""
+    return campaign_service.get_incremental_backup(campaign_id, since)
 
 
 @router.get("/{campaign_id}", response_model=CampaignRead)
