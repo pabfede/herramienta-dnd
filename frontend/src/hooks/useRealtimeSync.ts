@@ -1,4 +1,5 @@
-import { useEffect, useCallback, useRef } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
+import { useOfflineQueue } from "./useOfflineQueue";
 
 export interface SyncChange {
   type: "sync_change";
@@ -9,18 +10,78 @@ export interface SyncChange {
   timestamp: string;
 }
 
+export interface ConflictDetected {
+  type: "conflict_detected";
+  entityId: string;
+  entityType: string;
+  localVersion: number;
+  remoteVersion: number;
+}
+
 /**
- * Hook for real-time WebSocket sync.
- * Connects to the campaign WebSocket and listens for entity changes.
- * Triggers callbacks when changes are received.
+ * Hook for real-time WebSocket sync with offline queue support.
+ * - Connects to campaign WebSocket for real-time updates
+ * - Queues mutations while offline (using localStorage)
+ * - Syncs queued mutations on reconnect
+ * - Detects and reports conflicts
  */
 export function useRealtimeSync(
   campaignId: string | null,
   dmName: string = "Anonymous",
   onSyncChange?: (change: SyncChange) => void,
+  onConflict?: (conflict: ConflictDetected) => void,
 ) {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
+  const [isConnected, setIsConnected] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const offlineQueue = useOfflineQueue();
+
+  // Send queued mutations when reconnected
+  const syncQueuedMutations = useCallback(async () => {
+    const unsynced = offlineQueue.getUnsyncedMutations();
+    if (unsynced.length === 0) return;
+
+    setIsSyncing(true);
+    console.log(`[Sync] Syncing ${unsynced.length} queued mutations`);
+
+    for (const mutation of unsynced) {
+      try {
+        // Send each mutation to the server
+        // The API endpoint would be: POST /api/{entityType}s/{entityId}
+        const response = await fetch(
+          `/api/campaigns/${campaignId}/${mutation.entityType}s/${mutation.entityId}`,
+          {
+            method: mutation.action === "create" ? "POST" : "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(mutation.entity),
+          }
+        );
+
+        if (response.ok) {
+          offlineQueue.markSynced(mutation.id);
+          console.log(`[Sync] Synced mutation ${mutation.id}`);
+        } else if (response.status === 409) {
+          // Conflict detected - server version differs from local
+          const serverData = await response.json();
+          if (onConflict) {
+            onConflict({
+              type: "conflict_detected",
+              entityId: mutation.entityId,
+              entityType: mutation.entityType,
+              localVersion: mutation.entity.version as number,
+              remoteVersion: serverData.version as number,
+            });
+          }
+        }
+      } catch (error) {
+        console.error(`[Sync] Failed to sync mutation ${mutation.id}:`, error);
+      }
+    }
+
+    setIsSyncing(false);
+  }, [campaignId, offlineQueue, onConflict]);
 
   const connect = useCallback(() => {
     if (!campaignId) return;
@@ -33,6 +94,9 @@ export function useRealtimeSync(
 
       ws.onopen = () => {
         console.log(`[Sync] Connected to campaign ${campaignId}`);
+        setIsConnected(true);
+        // Sync queued mutations on reconnect
+        syncQueuedMutations();
       };
 
       ws.onmessage = (event) => {
@@ -43,6 +107,13 @@ export function useRealtimeSync(
           onSyncChange(message);
         }
 
+        // Handle conflict detection
+        if (message.type === "conflict") {
+          if (onConflict) {
+            onConflict(message as ConflictDetected);
+          }
+        }
+
         // Handle other message types (joined, pong, etc.)
         if (message.type === "joined") {
           console.log(`[Sync] Joined campaign with collaborators:`, message.collaborators);
@@ -51,10 +122,12 @@ export function useRealtimeSync(
 
       ws.onerror = (event) => {
         console.error("[Sync] WebSocket error:", event);
+        setIsConnected(false);
       };
 
       ws.onclose = () => {
         console.log("[Sync] WebSocket closed, reconnecting in 3s");
+        setIsConnected(false);
         // Attempt to reconnect after 3 seconds
         reconnectTimeoutRef.current = setTimeout(() => {
           connect();
@@ -64,8 +137,9 @@ export function useRealtimeSync(
       wsRef.current = ws;
     } catch (error) {
       console.error("[Sync] Failed to connect:", error);
+      setIsConnected(false);
     }
-  }, [campaignId, dmName, onSyncChange]);
+  }, [campaignId, dmName, onSyncChange, onConflict, syncQueuedMutations]);
 
   useEffect(() => {
     connect();
@@ -80,7 +154,5 @@ export function useRealtimeSync(
     };
   }, [connect]);
 
-  const isConnected = wsRef.current?.readyState === WebSocket.OPEN;
-
-  return { isConnected };
+  return { isConnected, isSyncing, pendingCount: offlineQueue.pendingCount };
 }

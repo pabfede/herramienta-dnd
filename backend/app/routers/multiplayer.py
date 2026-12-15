@@ -3,12 +3,14 @@ WebSocket router for real-time multiplayer campaign synchronization.
 Clients join a campaign and receive broadcasts of changes.
 """
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, HTTPException
+from pydantic import BaseModel
 import uuid
 import json
 import logging
 
 from app.services.multiplayer import multiplayer_manager
+from app.services.conflict_resolver import ConflictResolver, EntitySnapshot, get_strategy_for_entity
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/multiplayer", tags=["multiplayer"])
@@ -99,3 +101,59 @@ async def get_campaign_collaborators(campaign_id: str):
         "campaign_id": campaign_id,
         "collaborators": multiplayer_manager.get_campaign_collaborators(campaign_id),
     }
+
+
+class ConflictResolutionRequest(BaseModel):
+    """Request to resolve a conflict between local and remote entities."""
+    entity_type: str
+    local_entity: dict
+    remote_entity: dict
+    base_entity: dict | None = None
+
+
+@router.post("/conflicts/resolve")
+async def resolve_conflict(request: ConflictResolutionRequest):
+    """
+    Resolve a conflict between local and remote entity versions.
+    Returns merged entity and conflict details.
+    """
+    try:
+        strategy = get_strategy_for_entity(request.entity_type)
+
+        local = EntitySnapshot(
+            id=request.local_entity["id"],
+            name=request.local_entity["name"],
+            description=request.local_entity.get("description"),
+            custom_fields=request.local_entity.get("custom_fields", {}),
+            version=request.local_entity["version"],
+        )
+
+        remote = EntitySnapshot(
+            id=request.remote_entity["id"],
+            name=request.remote_entity["name"],
+            description=request.remote_entity.get("description"),
+            custom_fields=request.remote_entity.get("custom_fields", {}),
+            version=request.remote_entity["version"],
+        )
+
+        base = None
+        if request.base_entity:
+            base = EntitySnapshot(
+                id=request.base_entity["id"],
+                name=request.base_entity["name"],
+                description=request.base_entity.get("description"),
+                custom_fields=request.base_entity.get("custom_fields", {}),
+                version=request.base_entity["version"],
+            )
+
+        result = ConflictResolver.resolve(local, remote, base, strategy)
+
+        return {
+            "strategy": result.strategy,
+            "merged_entity": result.merged_entity,
+            "has_conflict": result.has_conflict,
+            "conflict_details": result.conflict_details,
+        }
+    except Exception as e:
+        logger.error(f"Conflict resolution error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))

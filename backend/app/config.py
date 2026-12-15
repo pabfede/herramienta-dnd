@@ -9,6 +9,8 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     cors_origins: list[str] = ["http://localhost:5173"]
+    redis_url: str = "redis://localhost:6379"
+    use_redis: bool = False
 
     @property
     def data_dir_resolved(self) -> Path:
