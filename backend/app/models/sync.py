@@ -6,7 +6,7 @@ from app.db import Base
 
 
 class SyncLog(Base):
-    """Track all mutations for change detection. Used for sync and incremental backups."""
+    """Track all mutations with user attribution. Used for sync, activity logs, and incremental backups."""
 
     __tablename__ = "sync_log"
 
@@ -17,3 +17,5 @@ class SyncLog(Base):
     timestamp: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), primary_key=True, default=lambda: datetime.now(UTC)
     )
+    user_id: Mapped[str] = mapped_column(String, nullable=True)  # User who made the change
+    user_name: Mapped[str] = mapped_column(String, nullable=True)  # User's display name

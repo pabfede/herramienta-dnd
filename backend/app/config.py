@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173"]
     redis_url: str = "redis://localhost:6379"
     use_redis: bool = False
+    jwt_secret: str = "dev-secret-change-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_expiry_hours: int = 1
 
     @property
     def data_dir_resolved(self) -> Path:
