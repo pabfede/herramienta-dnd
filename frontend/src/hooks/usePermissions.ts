@@ -1,0 +1,141 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { request } from "../api/client";
+
+export interface RoleCapability {
+  id: string;
+  campaign_id: string;
+  role: string;
+  entity_type: string;
+  capability: string;
+  inherits_from: string | null;
+  created_at: string;
+  created_by: string;
+}
+
+export interface DelegatedAccess {
+  id: string;
+  campaign_id: string;
+  delegator_id: string;
+  delegate_id: string;
+  entity_type: string;
+  capability: string;
+  created_at: string;
+  created_by: string;
+}
+
+export interface TimeLimitedAccess {
+  id: string;
+  campaign_id: string;
+  user_id: string;
+  entity_id: string | null;
+  entity_type: string;
+  capability: string;
+  expires_at: string;
+  created_at: string;
+  created_by: string;
+  revoked_at: string | null;
+}
+
+export function useRoleCapabilities(campaignId: string, role: string) {
+  return useQuery<RoleCapability[]>({
+    queryKey: ["roleCapabilities", campaignId, role],
+    queryFn: async () => {
+      try {
+        return await request<RoleCapability[]>(`/api/campaigns/${campaignId}/role-capabilities/${role}`);
+      } catch {
+        return [];
+      }
+    },
+  });
+}
+
+export function useDelegatedAccess(campaignId: string) {
+  return useQuery<DelegatedAccess[]>({
+    queryKey: ["delegatedAccess", campaignId],
+    queryFn: async () => {
+      try {
+        return await request<DelegatedAccess[]>(`/api/campaigns/${campaignId}/delegated-access`);
+      } catch {
+        return [];
+      }
+    },
+  });
+}
+
+export function useTimeLimitedAccess(campaignId: string) {
+  return useQuery<TimeLimitedAccess[]>({
+    queryKey: ["timeLimitedAccess", campaignId],
+    queryFn: async () => {
+      try {
+        return await request<TimeLimitedAccess[]>(`/api/campaigns/${campaignId}/time-limited-access`);
+      } catch {
+        return [];
+      }
+    },
+  });
+}
+
+export function useGrantTimeLimitedAccess(campaignId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: {
+      user_id: string;
+      capability: string;
+      entity_type: string;
+      duration_hours: number;
+      granted_by: string;
+    }) => {
+      return await request<TimeLimitedAccess>(
+        `/api/campaigns/${campaignId}/time-limited-access`,
+        {
+          method: "POST",
+          body: JSON.stringify(data),
+        }
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["timeLimitedAccess", campaignId] });
+    },
+  });
+}
+
+export function useGrantDelegatedAccess(campaignId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: {
+      delegate_id: string;
+      capability: string;
+      entity_type?: string;
+      delegated_by: string;
+    }) => {
+      return await request<DelegatedAccess>(
+        `/api/campaigns/${campaignId}/delegated-access`,
+        {
+          method: "POST",
+          body: JSON.stringify(data),
+        }
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["delegatedAccess", campaignId] });
+    },
+  });
+}
+
+export function useRevokTimeLimitedAccess(campaignId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (accessId: string) => {
+      return await request<TimeLimitedAccess>(
+        `/api/campaigns/${campaignId}/time-limited-access/${accessId}/revoke`,
+        {
+          method: "POST",
+          body: JSON.stringify({}),
+        }
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["timeLimitedAccess", campaignId] });
+    },
+  });
+}

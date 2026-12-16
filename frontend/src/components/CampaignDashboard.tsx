@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EntityList } from "@/components/EntityList";
 import { EncounterPanel } from "@/components/EncounterPanel";
 import { SessionPanel } from "@/components/SessionPanel";
+import { PermissionsPanel } from "@/components/PermissionsPanel";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import type { SyncChange } from "@/hooks/useRealtimeSync";
 
@@ -154,6 +155,12 @@ export function CampaignDashboard({ campaignId, onChangeCampaign }: CampaignDash
             >
               📖 Sessions
             </TabsTrigger>
+            <TabsTrigger
+              value="permissions"
+              className="rounded-none border-b-2 border-transparent data-[state=active]:border-secondary data-[state=active]:bg-transparent data-[state=active]:text-gold"
+            >
+              🔐 Permissions
+            </TabsTrigger>
           </TabsList>
 
           <div className="p-6">
@@ -182,6 +189,10 @@ export function CampaignDashboard({ campaignId, onChangeCampaign }: CampaignDash
 
         <TabsContent value="sessions">
           <SessionPanel campaignId={campaignId} />
+        </TabsContent>
+
+        <TabsContent value="permissions">
+          <PermissionsPanel campaignId={campaignId} />
         </TabsContent>
           </div>
         </div>

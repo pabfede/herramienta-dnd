@@ -1,0 +1,197 @@
+import { useState } from "react";
+import { useRoleCapabilities, useTimeLimitedAccess, useGrantTimeLimitedAccess, useRevokTimeLimitedAccess } from "../hooks/usePermissions";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Card } from "./ui/card";
+
+const ENTITY_TYPES = ["npc", "location", "session", "faction", "encounter", "campaign"] as const;
+const CAPABILITIES = {
+  npc: ["create", "read", "edit", "delete", "edit_secrets", "edit_history", "approve", "audit"],
+  location: ["create", "read", "edit", "delete", "edit_history", "edit_secrets", "approve", "audit"],
+  session: ["create", "read", "edit", "delete", "edit_notes", "edit_log", "approve", "audit", "log_encounter"],
+  faction: ["create", "read", "edit", "delete", "edit_secrets", "approve", "audit"],
+  encounter: ["create", "read", "edit", "delete", "approve", "audit"],
+  campaign: ["read", "edit", "manage_permissions", "manage_capabilities"],
+} as const;
+
+interface PermissionsPanelProps {
+  campaignId: string;
+  currentUserId?: string;
+  userRole?: string;
+}
+
+export function PermissionsPanel({ campaignId, currentUserId = "unknown", userRole = "DM" }: PermissionsPanelProps) {
+  const [guestEmail, setGuestEmail] = useState("");
+  const [selectedType, setSelectedType] = useState<keyof typeof CAPABILITIES>("session");
+  const [selectedCapability, setSelectedCapability] = useState("read");
+  const [duration, setDuration] = useState(1);
+
+  const { data: capabilities = [], isLoading: capLoading } = useRoleCapabilities(campaignId, userRole || "DM");
+  const { data: timeLimited = [], isLoading: timeLoading } = useTimeLimitedAccess(campaignId);
+  const grantMutation = useGrantTimeLimitedAccess(campaignId);
+  const revokeMutation = useRevokTimeLimitedAccess(campaignId);
+
+  const handleGrant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guestEmail.trim()) return;
+
+    try {
+      await grantMutation.mutateAsync({
+        user_id: guestEmail,
+        capability: `${selectedType.slice(0, -1)}_${selectedCapability}`,
+        entity_type: selectedType,
+        duration_hours: duration,
+        granted_by: currentUserId,
+      });
+      setGuestEmail("");
+      setDuration(1);
+    } catch (err) {
+      console.error("Failed to grant access:", err);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Your Capabilities */}
+      <div>
+        <h3 className="text-lg font-semibold mb-3">Your Capabilities</h3>
+        {capLoading ? (
+          <p className="text-sm text-gray-500">Loading...</p>
+        ) : capabilities.length === 0 ? (
+          <p className="text-sm text-gray-500">No capabilities assigned</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            {capabilities.map((cap) => (
+              <Card key={cap.id} className="p-2">
+                <p className="text-sm font-mono">
+                  {cap.entity_type}: {cap.capability}
+                </p>
+                {cap.inherits_from && (
+                  <p className="text-xs text-gray-500">inherits from {cap.inherits_from}</p>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Grant Temporary Access */}
+      <div>
+        <h3 className="text-lg font-semibold mb-3">Grant Guest Access</h3>
+        <form onSubmit={handleGrant} className="space-y-3 p-4 bg-gray-50 rounded">
+          <div>
+            <label className="block text-sm font-medium mb-1">Guest Email</label>
+            <Input
+              type="email"
+              value={guestEmail}
+              onChange={(e) => setGuestEmail(e.target.value)}
+              placeholder="guest@example.com"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium mb-1">Entity Type</label>
+              <select
+                value={selectedType}
+                onChange={(e) => {
+                  setSelectedType(e.target.value as keyof typeof CAPABILITIES);
+                  setSelectedCapability("read");
+                }}
+                className="w-full px-2 py-1 border rounded"
+              >
+                {ENTITY_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1">Capability</label>
+              <select
+                value={selectedCapability}
+                onChange={(e) => setSelectedCapability(e.target.value)}
+                className="w-full px-2 py-1 border rounded"
+              >
+                {CAPABILITIES[selectedType].map((cap) => (
+                  <option key={cap} value={cap}>
+                    {cap}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1">Duration (hours)</label>
+            <Input
+              type="number"
+              min="1"
+              max="168"
+              value={duration}
+              onChange={(e) => setDuration(Number(e.target.value))}
+            />
+          </div>
+
+          <Button
+            type="submit"
+            disabled={grantMutation.isPending || !guestEmail.trim()}
+            className="w-full"
+          >
+            {grantMutation.isPending ? "Granting..." : "Grant Access"}
+          </Button>
+        </form>
+      </div>
+
+      {/* Active Guest Access */}
+      <div>
+        <h3 className="text-lg font-semibold mb-3">Active Guest Access</h3>
+        {timeLoading ? (
+          <p className="text-sm text-gray-500">Loading...</p>
+        ) : timeLimited.length === 0 ? (
+          <p className="text-sm text-gray-500">No active guest access</p>
+        ) : (
+          <div className="space-y-2">
+            {timeLimited.map((access) => {
+              const expiresAt = new Date(access.expires_at);
+              const isExpired = expiresAt < new Date();
+              return (
+                <Card
+                  key={access.id}
+                  className={`p-3 ${isExpired ? "opacity-50" : ""}`}
+                >
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <p className="font-mono text-sm">
+                        {access.user_id}
+                      </p>
+                      <p className="text-xs text-gray-600">
+                        {access.entity_type}: {access.capability}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        Expires: {expiresAt.toLocaleString()}
+                        {isExpired && " (expired)"}
+                      </p>
+                    </div>
+                    {!isExpired && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => revokeMutation.mutate(access.id)}
+                        disabled={revokeMutation.isPending}
+                      >
+                        {revokeMutation.isPending ? "..." : "Revoke"}
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
