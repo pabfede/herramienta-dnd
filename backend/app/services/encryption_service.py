@@ -181,3 +181,22 @@ def get_encrypted_attribute_metadata(campaign_id: str, entity_id: str) -> list[d
 def is_sensitive_field(entity_type: str, field_name: str) -> bool:
     """Check if a field should be encrypted by default."""
     return field_name in SENSITIVE_FIELDS.get(entity_type, [])
+
+
+def get_encrypted_fields_for_entity(campaign_id: str, entity_id: str) -> list[str]:
+    """Get list of encrypted fields for a specific entity."""
+    engine = engine_for(campaign_id)
+    session_factory = sessionmaker(bind=engine)
+    session = session_factory()
+    try:
+        encrypted = session.query(EncryptedAttribute).filter(
+            EncryptedAttribute.entity_id == entity_id
+        ).all()
+        return [enc.attribute_name for enc in encrypted]
+    finally:
+        session.close()
+
+
+def get_sensitive_fields_for_type(entity_type: str) -> list[str]:
+    """Get list of potentially sensitive fields for an entity type."""
+    return SENSITIVE_FIELDS.get(entity_type, [])

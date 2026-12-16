@@ -1,12 +1,14 @@
 import { useState } from "react";
 import type { EntityKind, EntityRead } from "@/api/client";
 import { useEntities } from "@/hooks/useEntities";
+import { useEncryptedFields } from "@/hooks/usePermissions";
 import { fromEntries, toEntries, type CustomFieldEntry } from "@/lib/customFields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { LinksPanel } from "@/components/LinksPanel";
+import { EncryptionBadge } from "@/components/EncryptionBadge";
 
 interface EntityEditorProps {
   campaignId: string;
@@ -15,11 +17,23 @@ interface EntityEditorProps {
   onClose: () => void;
 }
 
+const KIND_TO_TYPE: Record<EntityKind, string> = {
+  npcs: "npc",
+  locations: "location",
+  factions: "faction",
+};
+
 export function EntityEditor({ campaignId, kind, entity, onClose }: EntityEditorProps) {
   const { update } = useEntities(campaignId, kind);
   const [name, setName] = useState(entity.name);
   const [description, setDescription] = useState(entity.description ?? "");
   const [fields, setFields] = useState<CustomFieldEntry[]>(toEntries(entity.customFields));
+
+  const { data: encryptedFields = [] } = useEncryptedFields(
+    campaignId,
+    KIND_TO_TYPE[kind],
+    entity.id
+  );
 
   function updateField(index: number, patch: Partial<CustomFieldEntry>) {
     setFields((prev) => prev.map((field, i) => (i === index ? { ...field, ...patch } : field)));
@@ -65,13 +79,19 @@ export function EntityEditor({ campaignId, kind, entity, onClose }: EntityEditor
           <div className="space-y-2">
             <p className="text-sm font-medium">Custom fields</p>
             {fields.map((field, index) => (
-              <div key={index} className="flex gap-2">
-                <Input
-                  value={field.key}
-                  onChange={(e) => updateField(index, { key: e.target.value })}
-                  placeholder="Field name"
-                  aria-label="Custom field name"
-                />
+              <div key={index} className="flex flex-col gap-2">
+                <div className="flex gap-2 items-center">
+                  <Input
+                    value={field.key}
+                    onChange={(e) => updateField(index, { key: e.target.value })}
+                    placeholder="Field name"
+                    aria-label="Custom field name"
+                  />
+                  <EncryptionBadge
+                    encrypted={encryptedFields.includes(field.key)}
+                    compact
+                  />
+                </div>
                 <Input
                   value={field.value}
                   onChange={(e) => updateField(index, { value: e.target.value })}

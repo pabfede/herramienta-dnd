@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.models.npc import Npc
 from app.routers.deps import get_campaign_session
 from app.schemas.npc import NpcCreate, NpcRead, NpcUpdate
-from app.services import entity_service
+from app.services import entity_service, encryption_service
 
 router = APIRouter(prefix="/api/campaigns/{campaign_id}/npcs", tags=["npcs"])
 
@@ -22,6 +22,17 @@ def create_npc(data: NpcCreate, session: Session = Depends(get_campaign_session)
 @router.get("/{npc_id}", response_model=NpcRead)
 def get_npc(npc_id: str, session: Session = Depends(get_campaign_session)) -> NpcRead:
     return entity_service.get_entity(session, Npc, npc_id)
+
+
+@router.get("/{npc_id}/encryption-fields", response_model=list[str])
+def get_npc_encrypted_fields(
+    campaign_id: str, npc_id: str, session: Session = Depends(get_campaign_session)
+) -> list[str]:
+    """Get list of encrypted fields for an NPC."""
+    # Verify NPC exists in this campaign
+    entity_service.get_entity(session, Npc, npc_id)
+    # Get encrypted fields
+    return encryption_service.get_encrypted_fields_for_entity(campaign_id, npc_id)
 
 
 @router.patch("/{npc_id}", response_model=NpcRead)

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session as DbSession
 from app.models.session import Session as SessionModel
 from app.routers.deps import get_campaign_session
 from app.schemas.session import SessionCreate, SessionRead, SessionUpdate
-from app.services import entity_service
+from app.services import entity_service, encryption_service
 
 router = APIRouter(prefix="/api/campaigns/{campaign_id}/sessions", tags=["sessions"])
 
@@ -26,6 +26,15 @@ def get_session(
     session_id: str, session: DbSession = Depends(get_campaign_session)
 ) -> SessionRead:
     return entity_service.get_entity(session, SessionModel, session_id)
+
+
+@router.get("/{session_id}/encryption-fields", response_model=list[str])
+def get_session_encrypted_fields(
+    campaign_id: str, session_id: str, session: DbSession = Depends(get_campaign_session)
+) -> list[str]:
+    """Get list of encrypted fields for a session."""
+    entity_service.get_entity(session, SessionModel, session_id)
+    return encryption_service.get_encrypted_fields_for_entity(campaign_id, session_id)
 
 
 @router.patch("/{session_id}", response_model=SessionRead)

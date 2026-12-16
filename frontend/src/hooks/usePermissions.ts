@@ -176,3 +176,20 @@ export function useApplyPreset(campaignId: string) {
     },
   });
 }
+
+export function useEncryptedFields(campaignId: string, entityType: string, entityId: string | null) {
+  return useQuery<string[]>({
+    queryKey: ["encryptedFields", campaignId, entityType, entityId],
+    enabled: !!entityId,
+    queryFn: async () => {
+      if (!entityId) return [];
+      try {
+        return await request<string[]>(
+          `/api/campaigns/${campaignId}/${entityType}s/${entityId}/encryption-fields`
+        );
+      } catch {
+        return [];
+      }
+    },
+  });
+}

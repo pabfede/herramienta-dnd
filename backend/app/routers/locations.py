@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.models.location import Location
 from app.routers.deps import get_campaign_session
 from app.schemas.location import LocationCreate, LocationRead, LocationUpdate
-from app.services import entity_service
+from app.services import entity_service, encryption_service
 
 router = APIRouter(prefix="/api/campaigns/{campaign_id}/locations", tags=["locations"])
 
@@ -26,6 +26,15 @@ def get_location(
     location_id: str, session: Session = Depends(get_campaign_session)
 ) -> LocationRead:
     return entity_service.get_entity(session, Location, location_id)
+
+
+@router.get("/{location_id}/encryption-fields", response_model=list[str])
+def get_location_encrypted_fields(
+    campaign_id: str, location_id: str, session: Session = Depends(get_campaign_session)
+) -> list[str]:
+    """Get list of encrypted fields for a location."""
+    entity_service.get_entity(session, Location, location_id)
+    return encryption_service.get_encrypted_fields_for_entity(campaign_id, location_id)
 
 
 @router.patch("/{location_id}", response_model=LocationRead)
