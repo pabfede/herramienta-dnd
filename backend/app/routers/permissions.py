@@ -409,6 +409,42 @@ def apply_capability_preset(
     return {"message": f"Applied preset '{preset_name}' to role '{role}'", "preset_name": preset_name, "role": role}
 
 
+@router.post("/{campaign_id}/capability-presets/apply-batch")
+def apply_capability_preset_batch(
+    campaign_id: str,
+    preset_name: str = Query(...),
+    roles: str = Query(...),  # Comma-separated role names
+    applied_by: str = Query(...),
+) -> dict:
+    """Apply a capability preset to multiple roles at once."""
+    caller_role = permission_service.get_role(campaign_id, applied_by)
+    if not caller_role or not permission_service.has_permission(campaign_id, applied_by, "manage_capabilities"):
+        raise HTTPException(status_code=403, detail="Permission denied: only OWNER can apply presets")
+
+    if preset_name not in capability_service.CAPABILITY_PRESETS:
+        raise HTTPException(status_code=400, detail=f"Unknown preset: {preset_name}")
+
+    # Parse comma-separated roles and apply preset to each
+    role_list = [r.strip() for r in roles.split(",") if r.strip()]
+    if not role_list:
+        raise HTTPException(status_code=400, detail="No roles provided")
+
+    results = []
+    for role in role_list:
+        try:
+            capability_service.apply_preset_to_role(campaign_id, role, preset_name, applied_by)
+            results.append({"role": role, "status": "applied"})
+        except Exception as e:
+            results.append({"role": role, "status": "error", "error": str(e)})
+
+    return {
+        "message": f"Applied preset '{preset_name}' to {len([r for r in results if r['status'] == 'applied'])}/{len(role_list)} roles",
+        "preset_name": preset_name,
+        "roles_count": len(role_list),
+        "results": results,
+    }
+
+
 # Phase 10: Real-Time Permission Updates via WebSocket
 
 

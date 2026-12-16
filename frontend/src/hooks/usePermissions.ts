@@ -177,6 +177,29 @@ export function useApplyPreset(campaignId: string) {
   });
 }
 
+export function useApplyPresetBatch(campaignId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: { preset_name: string; roles: string; applied_by: string }) => {
+      return await request<{
+        message: string;
+        preset_name: string;
+        roles_count: number;
+        results: Array<{ role: string; status: string; error?: string }>;
+      }>(
+        `/api/campaigns/${campaignId}/capability-presets/apply-batch?preset_name=${data.preset_name}&roles=${encodeURIComponent(data.roles)}&applied_by=${data.applied_by}`,
+        {
+          method: "POST",
+          body: JSON.stringify({}),
+        }
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["roleCapabilities", campaignId] });
+    },
+  });
+}
+
 export function useEncryptedFields(campaignId: string, entityType: string, entityId: string | null) {
   return useQuery<string[]>({
     queryKey: ["encryptedFields", campaignId, entityType, entityId],

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useRoleCapabilities, useTimeLimitedAccess, useGrantTimeLimitedAccess, useRevokTimeLimitedAccess, useCapabilityPresets, useApplyPreset } from "../hooks/usePermissions";
+import { useRoleCapabilities, useTimeLimitedAccess, useGrantTimeLimitedAccess, useRevokTimeLimitedAccess, useCapabilityPresets, useApplyPreset, useApplyPresetBatch } from "../hooks/usePermissions";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Card } from "./ui/card";
+import { Textarea } from "./ui/textarea";
 
 const ENTITY_TYPES = ["npc", "location", "session", "faction", "encounter", "campaign"] as const;
 const CAPABILITIES = {
@@ -27,6 +28,9 @@ export function PermissionsPanel({ campaignId, currentUserId = "unknown", userRo
   const [duration, setDuration] = useState(1);
   const [presetRole, setPresetRole] = useState("");
   const [selectedPreset, setSelectedPreset] = useState("");
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchRoles, setBatchRoles] = useState("");
+  const [batchResults, setBatchResults] = useState<Array<{ role: string; status: string; error?: string }> | null>(null);
 
   const { data: capabilities = [], isLoading: capLoading } = useRoleCapabilities(campaignId, userRole || "DM");
   const { data: timeLimited = [], isLoading: timeLoading } = useTimeLimitedAccess(campaignId);
@@ -34,6 +38,7 @@ export function PermissionsPanel({ campaignId, currentUserId = "unknown", userRo
   const grantMutation = useGrantTimeLimitedAccess(campaignId);
   const revokeMutation = useRevokTimeLimitedAccess(campaignId);
   const applyPresetMutation = useApplyPreset(campaignId);
+  const applyBatchMutation = useApplyPresetBatch(campaignId);
 
   const handleGrant = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,13 +76,97 @@ export function PermissionsPanel({ campaignId, currentUserId = "unknown", userRo
     }
   };
 
+  const handleApplyBatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!batchRoles.trim() || !selectedPreset) return;
+
+    try {
+      const result = await applyBatchMutation.mutateAsync({
+        preset_name: selectedPreset,
+        roles: batchRoles,
+        applied_by: currentUserId,
+      });
+      setBatchResults(result.results);
+      setSelectedPreset("");
+      setTimeout(() => setBatchResults(null), 5000); // Clear after 5s
+    } catch (err) {
+      console.error("Failed to apply batch preset:", err);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Capability Presets */}
       <div>
-        <h3 className="text-lg font-semibold mb-3">Quick Setup: Capability Presets</h3>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-lg font-semibold">Quick Setup: Capability Presets</h3>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={batchMode}
+              onChange={(e) => {
+                setBatchMode(e.target.checked);
+                setBatchResults(null);
+              }}
+              className="w-4 h-4"
+            />
+            Batch mode
+          </label>
+        </div>
         {presetsLoading ? (
           <p className="text-sm text-gray-500">Loading presets...</p>
+        ) : batchMode ? (
+          <form onSubmit={handleApplyBatch} className="space-y-3 p-4 bg-gray-50 rounded">
+            <div>
+              <label className="block text-sm font-medium mb-1">Select Preset</label>
+              <select
+                value={selectedPreset}
+                onChange={(e) => setSelectedPreset(e.target.value)}
+                className="w-full px-2 py-1 border rounded"
+              >
+                <option value="">Choose a preset...</option>
+                {presets.map((preset) => (
+                  <option key={preset.name} value={preset.name}>
+                    {preset.name} — {preset.description}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1">Role Names (comma-separated)</label>
+              <Textarea
+                value={batchRoles}
+                onChange={(e) => setBatchRoles(e.target.value)}
+                placeholder="observer, contributor, moderator"
+                className="font-mono text-xs"
+              />
+              <p className="text-xs text-gray-500 mt-1">Enter role names separated by commas</p>
+            </div>
+
+            {batchResults && (
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded text-sm space-y-1">
+                {batchResults.map((result) => (
+                  <div
+                    key={result.role}
+                    className={result.status === "applied" ? "text-green-700" : "text-red-700"}
+                  >
+                    {result.role}: {result.status === "applied" ? "✓ Applied" : `✗ ${result.error}`}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              disabled={applyBatchMutation.isPending || !batchRoles.trim() || !selectedPreset}
+              className="w-full"
+            >
+              {applyBatchMutation.isPending
+                ? "Applying to all roles..."
+                : `Apply to ${batchRoles.split(",").filter((r) => r.trim()).length} role(s)`}
+            </Button>
+          </form>
         ) : (
           <form onSubmit={handleApplyPreset} className="space-y-3 p-4 bg-gray-50 rounded">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
