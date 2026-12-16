@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useRoleCapabilities, useTimeLimitedAccess, useGrantTimeLimitedAccess, useRevokTimeLimitedAccess } from "../hooks/usePermissions";
+import { useRoleCapabilities, useTimeLimitedAccess, useGrantTimeLimitedAccess, useRevokTimeLimitedAccess, useCapabilityPresets, useApplyPreset } from "../hooks/usePermissions";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Card } from "./ui/card";
@@ -25,11 +25,15 @@ export function PermissionsPanel({ campaignId, currentUserId = "unknown", userRo
   const [selectedType, setSelectedType] = useState<keyof typeof CAPABILITIES>("session");
   const [selectedCapability, setSelectedCapability] = useState("read");
   const [duration, setDuration] = useState(1);
+  const [presetRole, setPresetRole] = useState("");
+  const [selectedPreset, setSelectedPreset] = useState("");
 
   const { data: capabilities = [], isLoading: capLoading } = useRoleCapabilities(campaignId, userRole || "DM");
   const { data: timeLimited = [], isLoading: timeLoading } = useTimeLimitedAccess(campaignId);
+  const { data: presets = [], isLoading: presetsLoading } = useCapabilityPresets(campaignId);
   const grantMutation = useGrantTimeLimitedAccess(campaignId);
   const revokeMutation = useRevokTimeLimitedAccess(campaignId);
+  const applyPresetMutation = useApplyPreset(campaignId);
 
   const handleGrant = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,8 +54,71 @@ export function PermissionsPanel({ campaignId, currentUserId = "unknown", userRo
     }
   };
 
+  const handleApplyPreset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!presetRole.trim() || !selectedPreset) return;
+
+    try {
+      await applyPresetMutation.mutateAsync({
+        preset_name: selectedPreset,
+        role: presetRole,
+        applied_by: currentUserId,
+      });
+      setPresetRole("");
+      setSelectedPreset("");
+    } catch (err) {
+      console.error("Failed to apply preset:", err);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Capability Presets */}
+      <div>
+        <h3 className="text-lg font-semibold mb-3">Quick Setup: Capability Presets</h3>
+        {presetsLoading ? (
+          <p className="text-sm text-gray-500">Loading presets...</p>
+        ) : (
+          <form onSubmit={handleApplyPreset} className="space-y-3 p-4 bg-gray-50 rounded">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium mb-1">Select Preset</label>
+                <select
+                  value={selectedPreset}
+                  onChange={(e) => setSelectedPreset(e.target.value)}
+                  className="w-full px-2 py-1 border rounded"
+                >
+                  <option value="">Choose a preset...</option>
+                  {presets.map((preset) => (
+                    <option key={preset.name} value={preset.name}>
+                      {preset.name} — {preset.description} ({preset.capability_count} capabilities)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Apply to Role</label>
+                <Input
+                  type="text"
+                  value={presetRole}
+                  onChange={(e) => setPresetRole(e.target.value)}
+                  placeholder="e.g., contributor, moderator"
+                />
+              </div>
+            </div>
+
+            <Button
+              type="submit"
+              disabled={applyPresetMutation.isPending || !presetRole.trim() || !selectedPreset}
+              className="w-full"
+            >
+              {applyPresetMutation.isPending ? "Applying..." : "Apply Preset"}
+            </Button>
+          </form>
+        )}
+      </div>
+
       {/* Your Capabilities */}
       <div>
         <h3 className="text-lg font-semibold mb-3">Your Capabilities</h3>

@@ -308,3 +308,64 @@ def get_conditional_access(campaign_id: str, role: str, entity_type: str) -> lis
         ).all()
     finally:
         session.close()
+
+
+# Capability presets: pre-defined role templates for quick setup
+CAPABILITY_PRESETS = {
+    "observer": {
+        "description": "Read-only observer: can view all content",
+        "capabilities": {
+            "npc": ["read_npc", "view_npc_audit"],
+            "location": ["read_location", "view_location_audit"],
+            "session": ["read_session", "view_session_audit"],
+            "faction": ["read_faction", "view_faction_audit"],
+            "encounter": ["read_encounter", "view_encounter_audit"],
+            "campaign": ["read_campaign", "view_campaign_audit"],
+        },
+    },
+    "contributor": {
+        "description": "Can create and edit content, cannot delete or approve",
+        "capabilities": {
+            "npc": ["create_npc", "read_npc", "edit_npc"],
+            "location": ["create_location", "read_location", "edit_location"],
+            "session": ["create_session", "read_session", "edit_session", "edit_session_notes"],
+            "faction": ["create_faction", "read_faction", "edit_faction"],
+            "encounter": ["create_encounter", "read_encounter", "edit_encounter"],
+            "campaign": ["read_campaign"],
+        },
+    },
+    "moderator": {
+        "description": "Can approve changes, manage content, see secrets",
+        "capabilities": {
+            "npc": ["create_npc", "read_npc", "edit_npc", "edit_npc_secrets", "approve_npc_changes"],
+            "location": ["create_location", "read_location", "edit_location", "edit_location_secrets", "approve_location_changes"],
+            "session": ["create_session", "read_session", "edit_session", "edit_session_notes", "edit_session_log", "approve_session_changes"],
+            "faction": ["create_faction", "read_faction", "edit_faction", "edit_faction_secrets", "approve_faction_changes"],
+            "encounter": ["create_encounter", "read_encounter", "edit_encounter", "approve_encounter_changes"],
+            "campaign": ["read_campaign"],
+        },
+    },
+}
+
+
+def apply_preset_to_role(campaign_id: str, role: str, preset_name: str, created_by: str = "") -> bool:
+    """Apply a capability preset to a custom role. Returns True if successful."""
+    if preset_name not in CAPABILITY_PRESETS:
+        return False
+
+    preset = CAPABILITY_PRESETS[preset_name]
+    for entity_type, capabilities in preset["capabilities"].items():
+        for capability in capabilities:
+            set_role_capability(campaign_id, role, entity_type, capability, created_by=created_by)
+    return True
+
+
+def list_presets() -> dict:
+    """List available capability presets with descriptions."""
+    return {
+        name: {
+            "description": preset["description"],
+            "capability_count": sum(len(caps) for caps in preset["capabilities"].values()),
+        }
+        for name, preset in CAPABILITY_PRESETS.items()
+    }

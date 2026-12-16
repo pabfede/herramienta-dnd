@@ -95,3 +95,19 @@ class EncryptedAttributeRead(BaseModel):
     created_at: datetime
     created_by: str
     entity_type: str
+
+
+class CapabilityPresetInfo(BaseModel):
+    """Info about an available capability preset."""
+
+    name: str
+    description: str
+    capability_count: int
+
+
+class CapabilityPresetApply(BaseModel):
+    """Request to apply a preset to a role."""
+
+    preset_name: str
+    role: str
+    applied_by: str

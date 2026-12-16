@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.services import permission_service, entity_permission_service, capability_service
 from app.schemas.entity_permission import EntityPermissionSet, EntityPermissionRead, AccessViolationRead
+from app.schemas.capability import CapabilityPresetInfo, CapabilityPresetApply
 from app.errors import CampaignNotFoundError
 from app.middleware.websocket_permissions import get_broadcaster
 
@@ -374,6 +375,38 @@ def get_conditional_access(campaign_id: str, role: str, entity_type: str) -> lis
     """List all conditional access rules for a role on an entity type."""
     rules = capability_service.get_conditional_access(campaign_id, role, entity_type)
     return [ConditionalAccessRead.model_validate(r) for r in rules]
+
+
+# Phase 12: Capability Presets
+
+
+@router.get("/{campaign_id}/capability-presets", response_model=list[CapabilityPresetInfo])
+def list_capability_presets(campaign_id: str) -> list[CapabilityPresetInfo]:
+    """List available capability presets."""
+    presets = capability_service.list_presets()
+    return [
+        CapabilityPresetInfo(name=name, description=info["description"], capability_count=info["capability_count"])
+        for name, info in presets.items()
+    ]
+
+
+@router.post("/{campaign_id}/capability-presets/apply")
+def apply_capability_preset(
+    campaign_id: str,
+    preset_name: str = Query(...),
+    role: str = Query(...),
+    applied_by: str = Query(...),
+) -> dict:
+    """Apply a capability preset to a custom role."""
+    caller_role = permission_service.get_role(campaign_id, applied_by)
+    if not caller_role or not permission_service.has_permission(campaign_id, applied_by, "manage_capabilities"):
+        raise HTTPException(status_code=403, detail="Permission denied: only OWNER can apply presets")
+
+    success = capability_service.apply_preset_to_role(campaign_id, role, preset_name, applied_by)
+    if not success:
+        raise HTTPException(status_code=400, detail=f"Unknown preset: {preset_name}")
+
+    return {"message": f"Applied preset '{preset_name}' to role '{role}'", "preset_name": preset_name, "role": role}
 
 
 # Phase 10: Real-Time Permission Updates via WebSocket

@@ -139,3 +139,40 @@ export function useRevokTimeLimitedAccess(campaignId: string) {
     },
   });
 }
+
+export interface CapabilityPresetInfo {
+  name: string;
+  description: string;
+  capability_count: number;
+}
+
+export function useCapabilityPresets(campaignId: string) {
+  return useQuery<CapabilityPresetInfo[]>({
+    queryKey: ["capabilityPresets", campaignId],
+    queryFn: async () => {
+      try {
+        return await request<CapabilityPresetInfo[]>(`/api/campaigns/${campaignId}/capability-presets`);
+      } catch {
+        return [];
+      }
+    },
+  });
+}
+
+export function useApplyPreset(campaignId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: { preset_name: string; role: string; applied_by: string }) => {
+      return await request<{ message: string; preset_name: string; role: string }>(
+        `/api/campaigns/${campaignId}/capability-presets/apply?preset_name=${data.preset_name}&role=${data.role}&applied_by=${data.applied_by}`,
+        {
+          method: "POST",
+          body: JSON.stringify({}),
+        }
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["roleCapabilities", campaignId] });
+    },
+  });
+}
